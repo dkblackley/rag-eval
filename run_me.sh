@@ -26,6 +26,9 @@
 set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT_DIR"
+# Nextcloud sync keeps dropping the executable bit; put it back on the scripts
+# that are run directly (best effort, never fatal).
+chmod +x run_me.sh rag_status.sh sync_all.sh 2>/dev/null || true
 source "${ROOT_DIR}/common.sh"
 
 ALL_QUERIES="${ALL_QUERIES:-0}"
