@@ -2,6 +2,7 @@
 # Progress of every config in configs.tsv (reads files only; login-node safe).
 #   ./rag_status.sh [dataset ...]          # 1000-query sample status
 #   ALL_QUERIES=1 ./rag_status.sh          # all-queries status
+#   CTX=1 ./rag_status.sh                  # context precision/recall status
 set -uo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT_DIR"
@@ -18,7 +19,17 @@ for ds in "${DATASETS[@]}"; do
     while IFS=$'\t' read -r method dir; do
         output_names "$dir" "$method" 10
         name=$(basename "$dir")
-        if config_done; then
+        if [[ "${CTX:-0}" == 1 ]]; then
+            if ctx_done; then
+                state="DONE ($(grep -o '"context_precision'"${metadata_suffix}"'": "[0-9.]\{1,6\}' "$metadata" 2>/dev/null | grep -o '[0-9.]*$')/$(grep -o '"context_recall'"${metadata_suffix}"'": "[0-9.]\{1,6\}' "$metadata" 2>/dev/null | grep -o '[0-9.]*$') P/R)"
+            elif ! config_done; then
+                state="waiting: faithfulness not done"
+            elif [[ -f "$ctx_csv" ]]; then
+                state="partial: $(( $(wc -l < "$ctx_csv") - 1 )) queries scored"
+            else
+                state="not started"
+            fi
+        elif config_done; then
             state="DONE"
         elif [[ -f "${dir}/rag.out" ]]; then
             state=$(grep -E "chunk [0-9]+ done|already evaluated|Generating [0-9]+ of|Predictions saved|Out of time|ERROR" "${dir}/rag.out" | tail -1 | cut -c1-70)

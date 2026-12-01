@@ -11,6 +11,14 @@
 #   JUDGE_BACKEND=ollama ./run_me.sh  # fallback: llama3:70b on Ollama (old, slower)
 #   FORCE=1 ./run_me.sh scifact       # redo Ragas for finished configs
 #
+# Context precision / context recall (ragas_context.py, run_ctx.slurm): re-scores
+# the existing Ragas CSV rows of every config whose faithfulness run is done,
+# no generation. Job name RAGCTX_<dataset>, so it runs next to RAG_<dataset>.
+#   CTX=1 ./run_me.sh msmarco fever             # 1000-query sample
+#   CTX=1 SMOKE=20 ./run_me.sh msmarco fever    # 20-query smoke test, 1 config/dataset
+#   CTX=1 DRY_RUN=1 ./run_me.sh msmarco fever   # show what would be submitted
+#   CTX=1 FORCE=1 ./run_me.sh msmarco           # redo finished ones
+#
 # Sample vs all: the 1000 queries are a fixed seeded random sample of the judged
 # queries, identical for every config of a dataset. The all-queries run uses
 # the same prediction/CSV files and only evaluates the queries that are still
@@ -57,7 +65,22 @@ AUTO_RESUBMIT="${AUTO_RESUBMIT:-1}"
 MAX_RESUBMITS="${MAX_RESUBMITS:-10}"
 RAG_TAG="${RAG_TAG:-}"
 DRY_RUN="${DRY_RUN:-0}"
-SKIP_SETUP="${SKIP_SETUP:-0}"
+CTX="${CTX:-0}"
+SMOKE="${SMOKE:-0}"
+# The ctx pass needs no new env/models: skip the setup job unless asked.
+if [[ "$CTX" == 1 ]]; then SKIP_SETUP="${SKIP_SETUP:-1}"; else SKIP_SETUP="${SKIP_SETUP:-0}"; fi
+if [[ "$CTX" == 1 ]]; then
+    JOB_PREFIX=RAGCTX; SLURM_SCRIPT=run_ctx.slurm
+    # Measured cost (estimate mode): ~11 judge calls/query (10 precision + 1 recall),
+    # ~13-16M prompt / ~0.9-1.2M output tokens per 1000-query config. Unmeasured
+    # speed: assume ~1-2 h per config; a time-out resubmits and resumes.
+    if (( SMOKE > 0 )); then DEFAULT_TIME=0-01:00:00
+    elif [[ "$ALL_QUERIES" == 1 ]]; then DEFAULT_TIME=2-00:00:00
+    else DEFAULT_TIME=0-12:00:00; fi
+    JOB_TIME_FOR=()
+else
+    JOB_PREFIX=RAG; SLURM_SCRIPT=run_RAG.slurm
+fi
 
 if (( $# > 0 )); then
     DATASETS=("$@")
@@ -75,7 +98,7 @@ submit() {   # prints the job id (or a fake one when DRY_RUN=1); fails like sbat
 }
 
 mkdir -p logs
-echo "Mode: $( (( LIMIT > 0 )) && echo "${LIMIT}-query sample" || echo "ALL queries")   judge: ${JUDGE_LABEL}"
+echo "Mode: $( (( LIMIT > 0 )) && echo "${LIMIT}-query sample" || echo "ALL queries")   judge: ${JUDGE_LABEL}$( [[ "$CTX" == 1 ]] && echo "   CONTEXT PRECISION/RECALL$( (( SMOKE > 0 )) && echo " (smoke test, ${SMOKE} queries)")")"
 
 # --- preflight ---------------------------------------------------------------------------
 declare -A ARRAY_FOR
@@ -87,9 +110,12 @@ for ds in "${DATASETS[@]}"; do
     done
 
     echo; echo "=== $ds ==="
-    if [[ -n "$(squeue -h -u "$USER" -n "RAG_${ds}" -o %i 2>/dev/null)" ]]; then
-        echo "  RAG_${ds} jobs are still queued/running; skipping (scancel them first to resubmit)."
+    if [[ -n "$(squeue -h -u "$USER" -n "${JOB_PREFIX}_${ds}" -o %i 2>/dev/null)" ]]; then
+        echo "  ${JOB_PREFIX}_${ds} jobs are still queued/running; skipping (scancel them first to resubmit)."
         continue
+    fi
+    if [[ "$CTX" == 1 && -n "$(squeue -h -u "$USER" -n "RAG_${ds}" -o %i 2>/dev/null)" ]]; then
+        echo "  note: RAG_${ds} jobs are queued; configs they are still scoring get context metrics on a later CTX=1 run."
     fi
 
     mapfile -t methods < <(methods_for "$ds")
@@ -101,17 +127,27 @@ for ds in "${DATASETS[@]}"; do
             [[ "$method" == "$m" ]] || continue
             n_total=$((n_total + 1))
             output_names "$dir" "$method" 10
-            if ! ranking_file "$dir" > /dev/null; then
+            if [[ "$CTX" == 1 ]]; then
+                # skip = faithfulness not finished yet (nothing to re-score)
+                if ! config_done; then
+                    n_skip=$((n_skip + 1))
+                elif ctx_done && [[ "$FORCE" != 1 ]] && (( SMOKE == 0 )); then
+                    n_done=$((n_done + 1))
+                fi
+            elif ! ranking_file "$dir" > /dev/null; then
                 n_skip=$((n_skip + 1))
             elif config_done && [[ "$FORCE" != 1 && "$REGENERATE" != 1 ]]; then
                 n_done=$((n_done + 1))
             fi
         done < <(configs_for "$ds")
         todo=$((n_total - n_done - n_skip))
-        printf "  [%d] %-8s %d configs: %d done, %d no ranking file, %d to run\n" \
-            "$i" "$m" "$n_total" "$n_done" "$n_skip" "$todo"
+        printf "  [%d] %-8s %d configs: %d done, %d %s, %d to run\n" \
+            "$i" "$m" "$n_total" "$n_done" "$n_skip" \
+            "$( [[ "$CTX" == 1 ]] && echo "faithfulness not done" || echo "no ranking file")" "$todo"
         (( todo > 0 )) && idx+=("$i")
     done
+    # Smoke test: one task (the first method with work), which runs one config.
+    (( SMOKE > 0 && ${#idx[@]} > 1 )) && idx=("${idx[0]}")
 
     if (( ${#idx[@]} == 0 )); then
         echo "  nothing to do"
@@ -146,12 +182,12 @@ for ds in "${DATASETS[@]}"; do
     [[ -n "${ARRAY_FOR[$ds]:-}" ]] || continue
     t="${JOB_TIME_FOR[$ds]:-$DEFAULT_TIME}"
     if jid=$(submit "${dep[@]}" \
-            --job-name="RAG_${ds}" \
+            --job-name="${JOB_PREFIX}_${ds}" \
             --array="${ARRAY_FOR[$ds]}" \
             --time="$t" \
-            --export="ALL,DATASET=${ds},LIMIT=${LIMIT},JUDGE_BACKEND=${JUDGE_BACKEND},JOB_TIME=${t},AUTO_RESUBMIT=${AUTO_RESUBMIT},MAX_RESUBMITS=${MAX_RESUBMITS},RESUBMIT_COUNT=0,FORCE=${FORCE},REGENERATE=${REGENERATE},RAG_TAG=${RAG_TAG}" \
-            run_RAG.slurm); then
-        echo "RAG_${ds}: job ${jid}  methods=${ARRAY_FOR[$ds]}  time=${t}"
+            --export="ALL,DATASET=${ds},LIMIT=${LIMIT},JUDGE_BACKEND=${JUDGE_BACKEND},JOB_TIME=${t},AUTO_RESUBMIT=${AUTO_RESUBMIT},MAX_RESUBMITS=${MAX_RESUBMITS},RESUBMIT_COUNT=0,FORCE=${FORCE},REGENERATE=${REGENERATE},SMOKE=${SMOKE},RAG_TAG=${RAG_TAG}" \
+            "$SLURM_SCRIPT"); then
+        echo "${JOB_PREFIX}_${ds}: job ${jid}  methods=${ARRAY_FOR[$ds]}  time=${t}"
     else
         refused+=("$ds")
     fi
@@ -159,8 +195,13 @@ done
 
 if (( ${#refused[@]} > 0 )); then
     echo; echo "Refused (probably the submit limit): ${refused[*]}"
-    echo "Re-run ./run_me.sh ${refused[*]} once some jobs have finished."
+    echo "Re-run $( [[ "$CTX" == 1 ]] && echo "CTX=1 ")./run_me.sh ${refused[*]} once some jobs have finished."
 fi
 echo
-echo "Logs: logs/RAG_<dataset>_<job>_<method idx>.out; per-config detail in <run dir>/rag.out|err"
-echo "Progress: ./rag_status.sh"
+if [[ "$CTX" == 1 ]]; then
+    echo "Logs: logs/RAGCTX_<dataset>_<job>_<method idx>.out; per-config detail in <run dir>/rag_ctx.out|err"
+    echo "Progress: CTX=1 ./rag_status.sh"
+else
+    echo "Logs: logs/RAG_<dataset>_<job>_<method idx>.out; per-config detail in <run dir>/rag.out|err"
+    echo "Progress: ./rag_status.sh"
+fi

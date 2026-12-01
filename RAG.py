@@ -502,6 +502,12 @@ def run_evaluation(qids, predictions, questions_map, retriever, args, deadline, 
         df = results.to_pandas()
         df.insert(0, "qid", kept)
         write_header = not os.path.exists(args.output_csv) or os.path.getsize(args.output_csv) == 0
+        if not write_header:
+            # ragas_context.py may have added columns (context_precision, ...):
+            # write the rows in the file's column order, new columns left empty.
+            header = list(pd.read_csv(args.output_csv, nrows=0).columns)
+            if list(df.columns) != header and set(df.columns) <= set(header):
+                df = df.reindex(columns=header)
         df.to_csv(args.output_csv, mode='a', header=write_header, index=False)
         chunk_times.append(time.time() - t0)
         print(f"  chunk {c + 1} done in {chunk_times[-1]:.0f}s "

@@ -103,11 +103,16 @@ output_names() {
     doc_cache="${dir}/rag_docs_k${k}.jsonl"
     metadata="${dir}/metadata.json"
     all_done_marker="${eval_csv}.done_all"
+    # Context precision/recall (ragas_context.py): sidecar CSV + own markers.
+    ctx_csv="${dir}/rag_ctx_${method}_k${k}${tag}.csv"
+    ctx_all_done_marker="${eval_csv}.ctx_done_all"
     if (( ${LIMIT:-0} > 0 )); then
         done_marker="${eval_csv}.done_q${LIMIT}"
+        ctx_done_marker="${eval_csv}.ctx_done_q${LIMIT}"
         metadata_suffix="_q${LIMIT}"
     else
         done_marker="$all_done_marker"
+        ctx_done_marker="$ctx_all_done_marker"
         metadata_suffix=""
     fi
 }
@@ -116,6 +121,23 @@ output_names() {
 # also covers any sample).
 config_done() {
     [[ -f "$done_marker" || -f "$all_done_marker" ]]
+}
+
+# Same for context precision/recall.
+ctx_done() {
+    [[ -f "$ctx_done_marker" || -f "$ctx_all_done_marker" ]]
+}
+
+# qrels for the context_recall reference passages: what bins-go/main.go uses
+# (msmarco: qrels.dev.tsv; identical to qrels.dev.small.tsv on the dev.small
+# queries), else the evaluation qrels.
+ref_qrels_for() {
+    local ds=$1
+    if [[ "$ds" == msmarco && -s "${DATASETS_ROOT}/msmarco/qrels/qrels.dev.tsv" ]]; then
+        echo "${DATASETS_ROOT}/msmarco/qrels/qrels.dev.tsv"
+    else
+        echo "$QRELS_FILE"
+    fi
 }
 
 activate_env() {
