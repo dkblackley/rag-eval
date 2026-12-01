@@ -19,6 +19,9 @@
 #            config of the method (RAG.py --skip-eval).
 #   Phase B: Ollama is stopped and vLLM serves the judge on the whole GPU;
 #            every config is evaluated with Ragas.
+#   Phase C: same judge server: context precision / context recall
+#            (ragas_context.py) for every config whose phase B is done,
+#            including configs finished by earlier jobs (CTX_METRICS=0 skips).
 #
 # Everything is checkpointed (predictions json, Ragas CSV in chunks), so a job
 # that runs out of time loses at most one chunk; the next submission resumes.
@@ -32,6 +35,7 @@
 #   GEN_WORKERS=4  concurrent generator requests (= OLLAMA_NUM_PARALLEL)
 #   JUDGE_WORKERS=32  concurrent Ragas jobs against vLLM (4 with JUDGE_BACKEND=ollama)
 #   JUDGE_BACKEND=vllm | ollama (fallback: llama3:70b on Ollama, the old setup)
+#   CTX_METRICS=1  also context precision/recall (phase C); 0 = old behaviour
 #   FORCE=1 / REGENERATE=1, RAG_TAG, AUTO_RESUBMIT, MAX_RESUBMITS, JOB_TIME
 
 set -euo pipefail
@@ -50,6 +54,7 @@ else
 fi
 FORCE="${FORCE:-0}"
 REGENERATE="${REGENERATE:-0}"
+CTX_METRICS="${CTX_METRICS:-1}"
 AUTO_RESUBMIT="${AUTO_RESUBMIT:-1}"
 RESUBMIT_COUNT="${RESUBMIT_COUNT:-0}"
 MAX_RESUBMITS="${MAX_RESUBMITS:-10}"
@@ -72,6 +77,8 @@ dataset_paths "$DATASET"
 for f in "$CORPUS_FILE" "$QUERIES_FILE" "$QRELS_FILE"; do
     [[ -s "$f" ]] || { echo "ERROR: missing $f"; exit 1; }
 done
+REF_QRELS=$(ref_qrels_for "$DATASET")
+REF_CACHE="${CACHE_ROOT}/rag_refs/${DATASET}_refdocs.jsonl"
 
 echo "========================================"
 echo "Dataset/method: ${DATASET} / ${METHOD}  (task ${task_id}, resubmit #${RESUBMIT_COUNT})"
@@ -83,15 +90,26 @@ echo "Node:           ${HOSTNAME}   GPU: ${CUDA_VISIBLE_DEVICES:-?}"
 echo "========================================"
 
 # --- which configs still need work ------------------------------------------------
-TODO=()
+# FAITH_TODO: needs generation / faithfulness (phases A+B).
+# CTX_TODO:   needs context precision/recall (phase C, after B is done).
+# TODO:       union of the two (for progress and log copies).
+TODO=(); FAITH_TODO=(); CTX_TODO=()
 for dir in "${DIRS[@]}"; do
     output_names "$dir" "$METHOD" "$K_VAL"
     if ! ranking_file "$dir" > /dev/null; then
         echo "SKIP (no results_reRank.json): $dir"
-    elif config_done && [[ "$FORCE" != 1 && "$REGENERATE" != 1 ]]; then
-        echo "done: $dir"
-    else
+        continue
+    fi
+    need_faith=0; need_ctx=0
+    if ! config_done || [[ "$FORCE" == 1 || "$REGENERATE" == 1 ]]; then need_faith=1; fi
+    if [[ "$CTX_METRICS" == 1 ]] && { (( need_faith )) || ! ctx_done; }; then need_ctx=1; fi
+    (( need_faith )) && FAITH_TODO+=("$dir")
+    (( need_ctx )) && CTX_TODO+=("$dir")
+    if (( need_faith || need_ctx )); then
         TODO+=("$dir")
+        echo "to do ($( (( need_faith )) && echo "faithfulness + ")$( (( need_ctx )) && echo "context P/R" || echo "-")): $dir"
+    else
+        echo "done: $dir"
     fi
 done
 if (( ${#TODO[@]} == 0 )); then
@@ -139,7 +157,7 @@ progress_sig() {
     local sig="" d
     for d in "${TODO[@]}"; do
         output_names "$d" "$METHOD" "$K_VAL"
-        sig+="$(stat -c %s "$eval_csv" 2>/dev/null || echo 0):$(stat -c %s "$predictions_json" 2>/dev/null || echo 0);"
+        sig+="$(stat -c %s "$eval_csv" 2>/dev/null || echo 0):$(stat -c %s "$predictions_json" 2>/dev/null || echo 0):$(stat -c %s "$ctx_csv" 2>/dev/null || echo 0);"
     done
     echo "$sig"
 }
@@ -174,18 +192,46 @@ run_rag() {
     return "${rc:-0}"
 }
 
+# run_ctx <dir> <extra ragas_context.py args...>: returns its exit code
+run_ctx() {
+    local dir=$1; shift
+    local rc=0
+    output_names "$dir" "$METHOD" "$K_VAL"
+    python3 "${ROOT_DIR}/ragas_context.py" \
+        --eval-csv "$eval_csv" \
+        --ctx-csv "$ctx_csv" \
+        --corpus-file "$CORPUS_FILE" \
+        --queries-path "$QUERIES_FILE" \
+        --qrels "$QRELS_FILE" \
+        --ref-qrels "$REF_QRELS" \
+        --ref-cache "$REF_CACHE" \
+        --metadata "$metadata" \
+        --metadata-suffix "$metadata_suffix" \
+        --done-marker "$ctx_done_marker" \
+        --all-done-marker "$ctx_all_done_marker" \
+        --limit "$LIMIT" \
+        --timeout "$TIMEOUT" \
+        --max-workers "$JUDGE_WORKERS" \
+        --eval-chunk "$EVAL_CHUNK" \
+        --deadline "$END_TIME" \
+        "$@" \
+        >> "${dir}/rag_ctx.out" 2>> "${dir}/rag_ctx.err" || rc=$?
+    return "${rc:-0}"
+}
+
 before=$(progress_sig)
 INCOMPLETE=0
 FAILED=()
+CTX_FAILED=()
+EVAL_TODO=()
 
 # --- phase A: generation (Ollama) ---------------------------------------------------
+if (( ${#FAITH_TODO[@]} > 0 )); then
 echo; echo "=== Phase A: generation ($(date))"
 start_ollama "${ROOT_DIR}/logs/ollama_${DATASET}_${METHOD}_${SLURM_JOB_ID}.log"
 model_present "$GENERATOR_MODEL" || { echo "ERROR: ${GENERATOR_MODEL} missing; run run_setup.slurm"; exit 1; }
 
-first=1
-EVAL_TODO=()
-for dir in "${TODO[@]}"; do
+for dir in "${FAITH_TODO[@]}"; do
     if (( $(time_left) < MIN_START_SECS )); then INCOMPLETE=1; break; fi
     flags=(--skip-eval --ollama-port "$OLLAMA_PORT")
     # FORCE/REGENERATE apply once per config, in this first pass.
@@ -202,9 +248,11 @@ for dir in "${TODO[@]}"; do
     esac
 done
 stop_ollama
+fi
 
 # --- phase B: Ragas evaluation (vLLM judge, or Ollama fallback) ---------------------
-if (( ${#EVAL_TODO[@]} > 0 )) && (( $(time_left) >= MIN_START_SECS )); then
+# --- phase C: context precision / recall on the same judge server -------------------
+if (( ${#EVAL_TODO[@]} + ${#CTX_TODO[@]} > 0 )) && (( $(time_left) >= MIN_START_SECS )); then
     echo; echo "=== Phase B: evaluation with ${JUDGE_LABEL} ($(date))"
     SECONDS=0
     if [[ "$JUDGE_BACKEND" == vllm ]]; then
@@ -229,9 +277,33 @@ if (( ${#EVAL_TODO[@]} > 0 )) && (( $(time_left) >= MIN_START_SECS )); then
             *)  FAILED+=("$dir") ;;
         esac
     done
+
+    if (( ${#CTX_TODO[@]} > 0 )); then
+        echo; echo "=== Phase C: context precision / recall ($(date))"
+    fi
+    for dir in "${CTX_TODO[@]}"; do
+        output_names "$dir" "$METHOD" "$K_VAL"
+        if ! config_done; then
+            echo "  [ctx] faithfulness not finished yet, later: $(basename "$dir")"
+            continue
+        fi
+        if (( $(time_left) < MIN_START_SECS )); then INCOMPLETE=1; break; fi
+        ctx_flags=("${judge_flags[@]}")
+        # FORCE/REGENERATE rewrote the eval CSV, so the context scores start over too.
+        if [[ "$FORCE" == 1 || "$REGENERATE" == 1 ]]; then ctx_flags+=(--restart); fi
+        echo "===== $(date)  job ${SLURM_JOB_ID}  phase C  resubmit #${RESUBMIT_COUNT} =====" >> "${dir}/rag_ctx.out"
+        SECONDS=0
+        rc=0; run_ctx "$dir" "${ctx_flags[@]}" || rc=$?
+        echo "  [ctx] rc=${rc} ${SECONDS}s  $(basename "$dir")"
+        case $rc in
+            0)  ;;
+            75) INCOMPLETE=1; break ;;
+            *)  CTX_FAILED+=("$dir") ;;
+        esac
+    done
     stop_vllm
     stop_ollama
-elif (( ${#EVAL_TODO[@]} > 0 )); then
+elif (( ${#EVAL_TODO[@]} + ${#CTX_TODO[@]} > 0 )); then
     INCOMPLETE=1
 fi
 trap - EXIT
@@ -246,6 +318,9 @@ done
 if (( ${#FAILED[@]} > 0 )); then
     echo "FAILED configs (see their rag.err):"; printf '  %s\n' "${FAILED[@]}"
 fi
+if (( ${#CTX_FAILED[@]} > 0 )); then
+    echo "FAILED context P/R (see their rag_ctx.err):"; printf '  %s\n' "${CTX_FAILED[@]}"
+fi
 
 if (( INCOMPLETE )); then
     if [[ "$AUTO_RESUBMIT" != 1 ]]; then
@@ -259,7 +334,7 @@ if (( INCOMPLETE )); then
         # FORCE/REGENERATE must not carry over, or every link would start over.
         if new_id=$(env -u LD_PRELOAD sbatch --parsable \
                 --job-name="$SLURM_JOB_NAME" --array="$task_id" --time="$JOB_TIME" \
-                --export="ALL,DATASET=${DATASET},LIMIT=${LIMIT},JUDGE_BACKEND=${JUDGE_BACKEND},JOB_TIME=${JOB_TIME},AUTO_RESUBMIT=1,MAX_RESUBMITS=${MAX_RESUBMITS},RESUBMIT_COUNT=$((RESUBMIT_COUNT + 1)),FORCE=0,REGENERATE=0,RAG_TAG=${RAG_TAG:-}" \
+                --export="ALL,DATASET=${DATASET},LIMIT=${LIMIT},JUDGE_BACKEND=${JUDGE_BACKEND},JOB_TIME=${JOB_TIME},AUTO_RESUBMIT=1,MAX_RESUBMITS=${MAX_RESUBMITS},RESUBMIT_COUNT=$((RESUBMIT_COUNT + 1)),FORCE=0,REGENERATE=0,CTX_METRICS=${CTX_METRICS},RAG_TAG=${RAG_TAG:-}" \
                 "${ROOT_DIR}/run_RAG.slurm"); then
             echo "Out of time; resubmitted as job ${new_id}."
         else
@@ -269,5 +344,5 @@ if (( INCOMPLETE )); then
     exit 0
 fi
 
-(( ${#FAILED[@]} == 0 )) || exit 1
+(( ${#FAILED[@]} + ${#CTX_FAILED[@]} == 0 )) || exit 1
 echo "All ${DATASET}/${METHOD} configs complete."

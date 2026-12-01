@@ -11,9 +11,13 @@
 #   JUDGE_BACKEND=ollama ./run_me.sh  # fallback: llama3:70b on Ollama (old, slower)
 #   FORCE=1 ./run_me.sh scifact       # redo Ragas for finished configs
 #
-# Context precision / context recall (ragas_context.py, run_ctx.slurm): re-scores
-# the existing Ragas CSV rows of every config whose faithfulness run is done,
-# no generation. Job name RAGCTX_<dataset>, so it runs next to RAG_<dataset>.
+# Context precision / context recall (ragas_context.py) are part of the normal
+# run: each RAG_<dataset> task scores every config of its method once its
+# faithfulness is done (also configs finished earlier), on the same vLLM judge,
+# and resubmits itself until everything is done. One command does it all:
+#   ./run_me.sh msmarco fever
+#   CTX_METRICS=0 ./run_me.sh ...               # old behaviour, faithfulness only
+# Standalone context-only pass (run_ctx.slurm, job RAGCTX_<dataset>):
 #   CTX=1 ./run_me.sh msmarco fever             # 1000-query sample
 #   CTX=1 SMOKE=20 ./run_me.sh msmarco fever    # 20-query smoke test, 1 config/dataset
 #   CTX=1 DRY_RUN=1 ./run_me.sh msmarco fever   # show what would be submitted
@@ -67,6 +71,9 @@ RAG_TAG="${RAG_TAG:-}"
 DRY_RUN="${DRY_RUN:-0}"
 CTX="${CTX:-0}"
 SMOKE="${SMOKE:-0}"
+# Default: the RAG_<ds> jobs also run context precision/recall (phase C of
+# run_RAG.slurm) for every config once its faithfulness is done. 0 = off.
+CTX_METRICS="${CTX_METRICS:-1}"
 # The ctx pass needs no new env/models: skip the setup job unless asked.
 if [[ "$CTX" == 1 ]]; then SKIP_SETUP="${SKIP_SETUP:-1}"; else SKIP_SETUP="${SKIP_SETUP:-0}"; fi
 if [[ "$CTX" == 1 ]]; then
@@ -114,8 +121,11 @@ for ds in "${DATASETS[@]}"; do
         echo "  ${JOB_PREFIX}_${ds} jobs are still queued/running; skipping (scancel them first to resubmit)."
         continue
     fi
-    if [[ "$CTX" == 1 && -n "$(squeue -h -u "$USER" -n "RAG_${ds}" -o %i 2>/dev/null)" ]]; then
-        echo "  note: RAG_${ds} jobs are queued; configs they are still scoring get context metrics on a later CTX=1 run."
+    # RAG_<ds> jobs also do context P/R, so never run both kinds on one dataset.
+    other=$( [[ "$CTX" == 1 ]] && echo RAG || echo RAGCTX )
+    if [[ -n "$(squeue -h -u "$USER" -n "${other}_${ds}" -o %i 2>/dev/null)" ]]; then
+        echo "  ${other}_${ds} jobs are still queued/running; skipping (both would write the same files)."
+        continue
     fi
 
     mapfile -t methods < <(methods_for "$ds")
@@ -136,8 +146,9 @@ for ds in "${DATASETS[@]}"; do
                 fi
             elif ! ranking_file "$dir" > /dev/null; then
                 n_skip=$((n_skip + 1))
-            elif config_done && [[ "$FORCE" != 1 && "$REGENERATE" != 1 ]]; then
-                n_done=$((n_done + 1))
+            elif config_done && [[ "$FORCE" != 1 && "$REGENERATE" != 1 ]] \
+                    && { [[ "$CTX_METRICS" != 1 ]] || ctx_done; }; then
+                n_done=$((n_done + 1))      # faithfulness (and context P/R) done
             fi
         done < <(configs_for "$ds")
         todo=$((n_total - n_done - n_skip))
@@ -185,7 +196,7 @@ for ds in "${DATASETS[@]}"; do
             --job-name="${JOB_PREFIX}_${ds}" \
             --array="${ARRAY_FOR[$ds]}" \
             --time="$t" \
-            --export="ALL,DATASET=${ds},LIMIT=${LIMIT},JUDGE_BACKEND=${JUDGE_BACKEND},JOB_TIME=${t},AUTO_RESUBMIT=${AUTO_RESUBMIT},MAX_RESUBMITS=${MAX_RESUBMITS},RESUBMIT_COUNT=0,FORCE=${FORCE},REGENERATE=${REGENERATE},SMOKE=${SMOKE},RAG_TAG=${RAG_TAG}" \
+            --export="ALL,DATASET=${ds},LIMIT=${LIMIT},JUDGE_BACKEND=${JUDGE_BACKEND},JOB_TIME=${t},AUTO_RESUBMIT=${AUTO_RESUBMIT},MAX_RESUBMITS=${MAX_RESUBMITS},RESUBMIT_COUNT=0,FORCE=${FORCE},REGENERATE=${REGENERATE},SMOKE=${SMOKE},CTX_METRICS=${CTX_METRICS},RAG_TAG=${RAG_TAG}" \
             "$SLURM_SCRIPT"); then
         echo "${JOB_PREFIX}_${ds}: job ${jid}  methods=${ARRAY_FOR[$ds]}  time=${t}"
     else

@@ -48,8 +48,6 @@ import pandas as pd
 
 CP_COL = "context_precision"
 CR_COL = "context_recall"
-RAGAS_CP = "llm_context_precision_without_reference"
-RAGAS_CR = "context_recall"
 
 
 # ==========================================
@@ -222,7 +220,8 @@ def score(qids, eval_rows, refs, args, out_csv, deadline, margin):
     """Scores `qids` chunk by chunk into out_csv. Returns True when all of them are in it."""
     from datasets import Dataset
     from ragas import evaluate
-    from ragas.metrics import LLMContextPrecisionWithoutReference, LLMContextRecall
+    from ragas.metrics._context_precision import LLMContextPrecisionWithoutReference
+    from ragas.metrics._context_recall import LLMContextRecall
     from ragas.run_config import RunConfig
 
     done = scored_qids(out_csv)
@@ -260,7 +259,7 @@ def score(qids, eval_rows, refs, args, out_csv, deadline, margin):
         })
         res_cp = evaluate(dataset=ds_cp, metrics=[cp], llm=judge_llm, embeddings=judge_embeddings,
                           run_config=run_config).to_pandas()
-        cp_scores = dict(zip(chunk, res_cp[RAGAS_CP]))
+        cp_scores = dict(zip(chunk, res_cp[cp.name]))
 
         cr_scores = {}
         if with_ref:
@@ -271,7 +270,7 @@ def score(qids, eval_rows, refs, args, out_csv, deadline, margin):
             })
             res_cr = evaluate(dataset=ds_cr, metrics=[cr], llm=judge_llm, embeddings=judge_embeddings,
                               run_config=run_config).to_pandas()
-            cr_scores = dict(zip(with_ref, res_cr[RAGAS_CR]))
+            cr_scores = dict(zip(with_ref, res_cr[cr.name]))
 
         df = pd.DataFrame({
             "qid": chunk,

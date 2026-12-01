@@ -22,7 +22,7 @@
 #
 # Env (set by run_me.sh):
 #   DATASET, LIMIT (1000 = sample, 0 = all), JUDGE_BACKEND=vllm | ollama
-#   JUDGE_WORKERS=64  concurrent Ragas jobs (precision requests are short)
+#   JUDGE_WORKERS=32  concurrent Ragas jobs (same as run_RAG.slurm)
 #   SMOKE=N           score only the first N queries of the first config, then stop
 #   FORCE=1, RAG_TAG, AUTO_RESUBMIT, MAX_RESUBMITS, RESUBMIT_COUNT, JOB_TIME
 
@@ -30,14 +30,14 @@ set -euo pipefail
 ROOT_DIR="$SLURM_SUBMIT_DIR"
 cd "$ROOT_DIR"
 # Many short requests: let vLLM batch more of them than the faithfulness run.
-export VLLM_MAX_SEQS="${VLLM_MAX_SEQS:-64}"
+export VLLM_MAX_SEQS="${VLLM_MAX_SEQS:-32}"
 source "${ROOT_DIR}/common.sh"
 mkdir -p "${ROOT_DIR}/logs"
 
 : "${DATASET:?DATASET must be set (use CTX=1 run_me.sh)}"
 LIMIT="${LIMIT:-1000}"
 if [[ "$JUDGE_BACKEND" == vllm ]]; then
-    JUDGE_WORKERS="${JUDGE_WORKERS:-64}"; EVAL_CHUNK="${EVAL_CHUNK:-200}"
+    JUDGE_WORKERS="${JUDGE_WORKERS:-32}"; EVAL_CHUNK="${EVAL_CHUNK:-200}"
 else
     JUDGE_WORKERS="${JUDGE_WORKERS:-4}";  EVAL_CHUNK="${EVAL_CHUNK:-50}"
 fi

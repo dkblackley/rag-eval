@@ -30,7 +30,9 @@ for ds in "${DATASETS[@]}"; do
                 state="not started"
             fi
         elif config_done; then
-            state="DONE"
+            if ctx_done; then state="DONE (+ context P/R)"
+            elif [[ -f "$ctx_csv" ]]; then state="DONE, context P/R partial: $(( $(wc -l < "$ctx_csv") - 1 )) queries"
+            else state="DONE, context P/R not started"; fi
         elif [[ -f "${dir}/rag.out" ]]; then
             state=$(grep -E "chunk [0-9]+ done|already evaluated|Generating [0-9]+ of|Predictions saved|Out of time|ERROR" "${dir}/rag.out" | tail -1 | cut -c1-70)
             state="partial: ${state:-started}"
