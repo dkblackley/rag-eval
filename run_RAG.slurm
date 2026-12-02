@@ -149,6 +149,10 @@ if (( END_TIME > 0 && END_TIME < $(date +%s) + 1800 )); then
     END_TIME=0
 fi
 echo "Job ends at:    $( (( END_TIME > 0 )) && date -d "@$END_TIME" || echo unknown)"
+# Resubmit with this job's actual limit, so a `scontrol update TimeLimit=...` on a
+# pending job carries over to its resubmissions (JOB_TIME is fixed at submit time).
+lim=$(squeue -h -j "$SLURM_JOB_ID" -o %l 2>/dev/null | head -n 1 || true)
+if [[ "$lim" =~ ^([0-9]+-)?[0-9]{1,2}(:[0-9]{2}){1,2}$ ]]; then JOB_TIME="$lim"; fi
 time_left() {
     if (( END_TIME > 0 )); then echo $(( END_TIME - $(date +%s) )); else echo 999999; fi
 }

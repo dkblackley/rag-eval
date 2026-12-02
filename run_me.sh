@@ -51,15 +51,15 @@ export LIMIT
 # Measured (Nov 2026, A100 80GB) per 1000-query config: generation 17-35 min
 # (msmarco < nq < fever), Ragas eval with the vLLM judge 41-52 min (~2.5-3 s/query),
 # plus ~3 min vLLM start per task. A 5-config method is ~6-8 h from scratch;
-# scifact (300 queries) ~3 h. Shorter limits than 2 days start sooner via backfill;
-# a time-out loses nothing (the task resubmits itself and resumes).
+# scifact (300 queries) ~3 h. Default 4 h: short jobs start much sooner via backfill,
+# and a time-out loses nothing (the task resubmits itself with the same limit and resumes).
 # msmarco-v2* are unmeasured: the first run scans the big corpus for the doc cache.
 if [[ "$ALL_QUERIES" == 1 ]]; then
     DEFAULT_TIME=5-00:00:00            # gpuq maximum
     declare -A JOB_TIME_FOR=()
 else
-    DEFAULT_TIME=0-12:00:00
-    declare -A JOB_TIME_FOR=( [scifact]=0-05:00:00 [msmarco-v2-25m]=1-00:00:00
+    DEFAULT_TIME=0-04:00:00
+    declare -A JOB_TIME_FOR=( [msmarco-v2-25m]=1-00:00:00
                               [msmarco-v2-50m]=1-00:00:00 [msmarco-v2]=1-00:00:00 )
 fi
 
@@ -83,7 +83,7 @@ if [[ "$CTX" == 1 ]]; then
     # speed: assume ~1-2 h per config; a time-out resubmits and resumes.
     if (( SMOKE > 0 )); then DEFAULT_TIME=0-01:00:00
     elif [[ "$ALL_QUERIES" == 1 ]]; then DEFAULT_TIME=2-00:00:00
-    else DEFAULT_TIME=0-12:00:00; fi
+    else DEFAULT_TIME=0-04:00:00; fi
     JOB_TIME_FOR=()
 else
     JOB_PREFIX=RAG; SLURM_SCRIPT=run_RAG.slurm
