@@ -1,6 +1,6 @@
 #!/bin/bash -l
 #SBATCH --job-name=RAG
-#SBATCH --partition=gpuq,contrib-gpuq
+#SBATCH --partition=contrib-gpuq       # one partition only: Hopper rejects multi-partition submits; run_me.sh passes --partition=$PARTITION
 #SBATCH --requeue                    # contrib-gpuq jobs can be preempted; requeue and resume from checkpoints
 #SBATCH --qos=gpu
 #SBATCH --gres=gpu:A100.80gb:1
@@ -349,7 +349,7 @@ if (( INCOMPLETE )); then
     else
         # FORCE/REGENERATE must not carry over, or every link would start over.
         if new_id=$(env -u LD_PRELOAD sbatch --parsable \
-                --job-name="$SLURM_JOB_NAME" --array="$task_id" --time="$JOB_TIME" \
+                --job-name="$SLURM_JOB_NAME" --array="$task_id" --time="$JOB_TIME" --partition="${SLURM_JOB_PARTITION:-${PARTITION:-contrib-gpuq}}" \
                 --export="ALL,DATASET=${DATASET},LIMIT=${LIMIT},JUDGE_BACKEND=${JUDGE_BACKEND},JOB_TIME=${JOB_TIME},AUTO_RESUBMIT=1,MAX_RESUBMITS=${MAX_RESUBMITS},RESUBMIT_COUNT=$((RESUBMIT_COUNT + 1)),FORCE=0,REGENERATE=0,CTX_METRICS=${CTX_METRICS},RAG_TAG=${RAG_TAG:-}" \
                 "${ROOT_DIR}/run_RAG.slurm"); then
             echo "Out of time; resubmitted as job ${new_id}."

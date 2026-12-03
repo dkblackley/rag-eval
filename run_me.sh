@@ -11,6 +11,8 @@
 #   JUDGE_BACKEND=ollama ./run_me.sh  # fallback: llama3:70b on Ollama (old, slower)
 #   FORCE=1 ./run_me.sh scifact       # redo Ragas for finished configs
 #   METHODS=tree ./run_me.sh fever    # only these methods (comma-separated, e.g. tree,pacmann)
+#   PARTITION=gpuq ./run_me.sh fever  # GPU partition (default contrib-gpuq; one only, the
+#                                     # cluster rejects multi-partition submissions)
 #
 # Context precision / context recall (ragas_context.py) are part of the normal
 # run: each RAG_<dataset> task scores every config of its method once its
@@ -66,6 +68,7 @@ fi
 
 FORCE="${FORCE:-0}"
 METHODS="${METHODS:-}"
+PARTITION="${PARTITION:-contrib-gpuq}"
 REGENERATE="${REGENERATE:-0}"
 AUTO_RESUBMIT="${AUTO_RESUBMIT:-1}"
 MAX_RESUBMITS="${MAX_RESUBMITS:-10}"
@@ -197,18 +200,19 @@ for ds in "${DATASETS[@]}"; do
     t="${JOB_TIME_FOR[$ds]:-$DEFAULT_TIME}"
     if jid=$(submit "${dep[@]}" \
             --job-name="${JOB_PREFIX}_${ds}" \
+            --partition="$PARTITION" \
             --array="${ARRAY_FOR[$ds]}" \
             --time="$t" \
             --export="ALL,DATASET=${ds},LIMIT=${LIMIT},JUDGE_BACKEND=${JUDGE_BACKEND},JOB_TIME=${t},AUTO_RESUBMIT=${AUTO_RESUBMIT},MAX_RESUBMITS=${MAX_RESUBMITS},RESUBMIT_COUNT=0,FORCE=${FORCE},REGENERATE=${REGENERATE},SMOKE=${SMOKE},CTX_METRICS=${CTX_METRICS},RAG_TAG=${RAG_TAG}" \
             "$SLURM_SCRIPT"); then
-        echo "${JOB_PREFIX}_${ds}: job ${jid}  methods=${ARRAY_FOR[$ds]}  time=${t}"
+        echo "${JOB_PREFIX}_${ds}: job ${jid}  methods=${ARRAY_FOR[$ds]}  time=${t}  partition=${PARTITION}"
     else
         refused+=("$ds")
     fi
 done
 
 if (( ${#refused[@]} > 0 )); then
-    echo; echo "Refused (probably the submit limit): ${refused[*]}"
+    echo; echo "Refused by sbatch (see its error above; often the submit limit): ${refused[*]}"
     echo "Re-run $( [[ "$CTX" == 1 ]] && echo "CTX=1 ")./run_me.sh ${refused[*]} once some jobs have finished."
 fi
 echo
