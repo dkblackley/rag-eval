@@ -1,115 +1,69 @@
 #!/usr/bin/env bash
+# Local (non-Slurm) counterpart of run_me.sh: runs run_RAG.slurm in the
+# foreground on this machine, one method after another, instead of submitting
+# it. Same phases (A generation, B faithfulness, C context P/R), same
+# checkpoints and done markers, so it resumes like the cluster run.
 #
-# setup_local.sh — local test run: small judge, 5 queries, all configs.
-# Scores are plumbing validation only, not comparable to the 70b cluster run.
+#   ./local_run.sh fever                     # every method of fever, 1000-query sample
+#   METHODS=tree ./local_run.sh fever        # only these methods (comma-separated)
+#   LIMIT=20 METHODS=tree ./local_run.sh fever
+#   CTX=1 ./local_run.sh fever               # context P/R only (run_ctx.slurm)
+#   CTX_METRICS=0 ./local_run.sh fever       # faithfulness only
+#   FORCE=1 / REGENERATE=1 / RAG_TAG=...     # as in run_me.sh
 #
+# Local defaults (common.sh, LOCAL=1), override from the environment:
+#   LOCAL_ROOT=~/Nextcloud/10TB-STHDD/datasets  datasets + synced run folders
+#                                               (/scratch/dblackle/... in configs.tsv -> $LOCAL_ROOT/...)
+#   judge: llama3:70b on the system Ollama service (OLLAMA_JUDGE_MODEL=...)
+#   generator: qwen2.5:7b-instruct (GENERATOR_MODEL=...); missing models are pulled
+#   GEN_WORKERS=2 JUDGE_WORKERS=1 EVAL_CHUNK=20, conda env rag_eval (LOCAL_ENV=...)
+#
+# Logs: logs_local/<RAG|RAGCTX>_<dataset>_<method>.log; per-config detail in
+# <run dir>/rag.out|err and rag_ctx.out|err.
 set -uo pipefail
 
-DATASETS_ROOT=/home/yelnat/Nextcloud/10TB-STHDD/datasets
-RESULTS_ROOT=$DATASETS_ROOT/results
-ROOT_DIR=$(cd "$(dirname "$0")" && pwd)
-
-PORT=11434
-LIMIT=15
-TIMEOUT=300
-
-JUDGE_MODEL=llama3.1:8b
-GENERATOR_MODEL=qwen2.5:3b-instruct
-export JUDGE_MODEL GENERATOR_MODEL
-export OLLAMA_HOST=127.0.0.1:$PORT
-export OLLAMA_KEEP_ALIVE=30m
-
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT_DIR"
+export LOCAL=1
+source "${ROOT_DIR}/common.sh"
 
-# --- environment --- (requires conda)
-source ~/miniconda3/etc/profile.d/conda.sh
-# conda create -y -n rag_eval python=3.10
-conda activate rag_eval
-pip install -r requirements.txt
+(( $# > 0 )) || { echo "usage: [METHODS=a,b] $0 <dataset> [dataset ...]"; exit 1; }
 
-systemctl is-active --quiet ollama || sudo systemctl start ollama
-for i in $(seq 1 30); do
-    curl -sf http://127.0.0.1:$PORT/api/tags > /dev/null && break
-    sleep 1
-done
-curl -sf http://127.0.0.1:$PORT/api/tags > /dev/null || { echo "Ollama not up on $PORT"; exit 1; }
-ollama pull $JUDGE_MODEL
-ollama pull $GENERATOR_MODEL
+ALL_QUERIES="${ALL_QUERIES:-0}"
+if [[ "$ALL_QUERIES" == 1 ]]; then LIMIT=0; else LIMIT="${LIMIT:-1000}"; fi
+METHODS="${METHODS:-}"
+CTX="${CTX:-0}"
+if [[ "$CTX" == 1 ]]; then JOB_PREFIX=RAGCTX; SCRIPT=run_ctx.slurm
+else JOB_PREFIX=RAG; SCRIPT=run_RAG.slurm; fi
 
-# --- configs: scifact first, its corpus is 5k docs vs 8.8M for msmarco ---
-CONFIGS=(
-#  "scifact bins    bins_vec1_scifact_k10_bs1000000_dpb25"
-#  "scifact bins    bins_vec1_scifact_k10_bs1000000_dpb50"
-#  "scifact bins    bins_vec1_scifact_k10_bs1000000_dpb250"
-#  "scifact bins    bins_vec1_scifact_k10_bs100_dpb1500"
-#  "scifact bins    bins_vec0_scifact_k10_bs100_dpb2500"
-#  "scifact bins    bins_vec1_scifact_k10_bs100_dpb2500"
-#  "scifact pacmann pacmann_scifact_k10_steps5_neighb40"
-#  "scifact pacmann pacmann_scifact_k10_steps5_neighb48"
-#  "scifact pacmann pacmann_scifact_k10_steps10_neighb40"
-#  "scifact pacmann pacmann_scifact_k10_steps15_neighb32"
-#  "scifact pacmann pacmann_scifact_k10_steps10_neighb32"
-  "scifact tree    tree_scifact_b16_r128_s4_L10_k10"
-  "scifact tree    tree_scifact_b16_r128_s4_L20_k10"
-  "scifact tree    tree_scifact_b32_r128_s2_L20_k10"
-  "scifact tree    tree_scifact_b32_r128_s2_L80_k10"
-  "scifact tree    tree_scifact_b8_r128_s2_L10_k10"
-#  "msmarco bins    bins_vec1_msmarco_k10_bs1000000_dpb100"
-#  "msmarco bins    bins_vec1_msmarco_k10_bs1000000_dpb250"
-#  "msmarco bins    bins_vec1_msmarco_k10_bs1000000_dpb1500"
-#  "msmarco bins    bins_vec1_msmarco_k10_bs1000000_dpb2000"
-#  "msmarco bins    bins_vec1_msmarco_k10_bs1000000_dpb2500"
-#  "msmarco bins    bins_vec1_msmarco_k10_bs1000000_dpb1000"
-#  "msmarco pacmann pacmann_msmarco_k10_steps5_neighb48"
-#  "msmarco pacmann pacmann_msmarco_k10_steps15_neighb40"
-#  "msmarco pacmann pacmann_msmarco_k10_steps20_neighb48"
-#  "msmarco pacmann pacmann_msmarco_k10_steps30_neighb48"
-#  "msmarco pacmann pacmann_msmarco_k10_steps25_neighb48"
-#  "msmarco tree    tree_msmarco_b16_r128_s8_L400_k10"
-#  "msmarco tree    tree_msmarco_b64_r128_s16_L200_k10"
-#  "msmarco tree    tree_msmarco_b64_r128_s16_L50_k10"
-#  "msmarco tree    tree_msmarco_b64_r128_s4_L400_k10"
-#  "msmarco tree    tree_msmarco_b64_r128_s8_L100_k10"
-)
+# Everything common.sh / the slurm scripts read; AUTO_RESUBMIT=0: no sbatch here.
+export LOCAL LOCAL_ROOT DATASETS_ROOT RESULTS_ROOT CACHE_ROOT JUDGE_BACKEND \
+       GEN_WORKERS JUDGE_WORKERS EVAL_CHUNK LIMIT \
+       FORCE="${FORCE:-0}" REGENERATE="${REGENERATE:-0}" SMOKE="${SMOKE:-0}" \
+       CTX_METRICS="${CTX_METRICS:-1}" RAG_TAG="${RAG_TAG:-}" \
+       AUTO_RESUBMIT=0 RESUBMIT_COUNT=0 SLURM_SUBMIT_DIR="$ROOT_DIR"
+
+echo "Mode: $( (( LIMIT > 0 )) && echo "${LIMIT}-query sample" || echo "ALL queries")   judge: ${JUDGE_LABEL}   generator: ${GENERATOR_MODEL}   (local, ${SCRIPT})"
+mkdir -p logs logs_local
 
 FAILED=()
-
-for config in "${CONFIGS[@]}"; do
-    read -r dataset method dirname <<< "$config"
-    OUT_DIR=$RESULTS_ROOT/$dirname
-
-    if [ "$dataset" == "msmarco" ]; then
-        CORPUS_FILE=$DATASETS_ROOT/msmarco/collection.tsv
-        QUERIES_FILE=$DATASETS_ROOT/msmarco/queries.dev.small.tsv
-    else
-        CORPUS_FILE=$DATASETS_ROOT/scifact/corpus.jsonl
-        QUERIES_FILE=$DATASETS_ROOT/scifact/queries.jsonl
-    fi
-
-    echo
-    echo "=== $dirname ($method/$dataset) ==="
-
-    # Local output names, so the real cluster metadata.json is never touched
-    predictions_json=$OUT_DIR/predictions_local_${method}_k10.json
-    metadata=$OUT_DIR/metadata_localtest.json
-    eval_csv=$OUT_DIR/ragas_output_local_${method}_k10.csv
-
-        python3 RAG.py \
-      --reranked-file "$OUT_DIR/results.tsv" \
-      --corpus-file "$CORPUS_FILE" \
-      --queries-path "$QUERIES_FILE" \
-      --predictions-file "$predictions_json" \
-      --metadata "$metadata" \
-      --output-csv "$eval_csv" \
-      --timeout $TIMEOUT \
-      --max-workers 2 \
-      --ollama-port $PORT \
-      --limit $LIMIT \
-      --regenerate \
-      || { echo "FAILED"; FAILED+=("$dirname"); continue; }
-
+for ds in "$@"; do
+    dataset_paths "$ds" || exit 1
+    for f in "$CORPUS_FILE" "$QUERIES_FILE" "$QRELS_FILE"; do
+        [[ -s "$f" ]] || { echo "ERROR: [$ds] missing $f"; exit 1; }
+    done
+    mapfile -t methods < <(methods_for "$ds")
+    for i in "${!methods[@]}"; do
+        m=${methods[$i]}
+        if [[ -n "$METHODS" && ",${METHODS}," != *",${m},"* ]]; then continue; fi
+        log="logs_local/${JOB_PREFIX}_${ds}_${m}.log"
+        echo; echo "=== $(date)  ${ds} / ${m}  (log: ${log})"
+        jid="local$(date +%s)"
+        DATASET="$ds" SLURM_ARRAY_TASK_ID="$i" SLURM_JOB_ID="$jid" SLURM_ARRAY_JOB_ID="$jid" \
+            SLURM_JOB_NAME="${JOB_PREFIX}_${ds}" \
+            bash "$SCRIPT" 2>&1 | tee -a "$log"
+        (( PIPESTATUS[0] == 0 )) || FAILED+=("${ds}/${m}")
+    done
 done
-
-echo
-echo "=== ${#FAILED[@]} failed of ${#CONFIGS[@]} ==="
-for f in "${FAILED[@]}"; do echo "  $f"; done
+echo; echo "=== $(date)  finished, ${#FAILED[@]} failed: ${FAILED[*]:-}"
+(( ${#FAILED[@]} == 0 ))

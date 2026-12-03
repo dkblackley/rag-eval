@@ -2,6 +2,30 @@
 # Shared paths/settings for run_setup.slurm, run_RAG.slurm and run_me.sh.
 # Sourced, not executed. Anything here can be overridden from the environment.
 
+# --- local mode ----------------------------------------------------------------
+# LOCAL=1 (set by local_run.sh) runs on this machine instead of Slurm: paths
+# point at the local copy that sync_all.sh fills, the judge is Ollama (no vLLM
+# env locally) and the system Ollama service is used as is.
+LOCAL="${LOCAL:-0}"
+# configs.tsv holds cluster paths; locally REMOTE_ROOT is replaced by RESULTS_ROOT.
+REMOTE_ROOT="${REMOTE_ROOT:-/scratch/dblackle}"
+if [[ "$LOCAL" == 1 ]]; then
+    LOCAL_ROOT="${LOCAL_ROOT:-${HOME}/Nextcloud/10TB-STHDD/datasets}"
+    DATASETS_ROOT="${DATASETS_ROOT:-${LOCAL_ROOT}}"
+    RESULTS_ROOT="${RESULTS_ROOT:-${LOCAL_ROOT}}"
+    CACHE_ROOT="${CACHE_ROOT:-${LOCAL_ROOT}/.cache}"
+    LOCK_DIR="${LOCK_DIR:-${LOCAL_ROOT}/.locks}"
+    LOCAL_CONDA_SH="${LOCAL_CONDA_SH:-${HOME}/miniconda3/etc/profile.d/conda.sh}"
+    LOCAL_ENV="${LOCAL_ENV:-rag_eval}"
+    LOCAL_OLLAMA_PORT="${LOCAL_OLLAMA_PORT:-11434}"
+    OLLAMA_BIN="${OLLAMA_BIN:-ollama}"
+    JUDGE_BACKEND="${JUDGE_BACKEND:-ollama}"
+    # One 16 GB GPU (70b judge spills into RAM): keep concurrency low.
+    GEN_WORKERS="${GEN_WORKERS:-2}"
+    JUDGE_WORKERS="${JUDGE_WORKERS:-1}"
+    EVAL_CHUNK="${EVAL_CHUNK:-20}"
+fi
+
 # --- roots -------------------------------------------------------------------
 DATASETS_ROOT="${DATASETS_ROOT:-/scratch/dblackle/datasets}"
 CONDA_ROOT="${CONDA_ROOT:-/projects/evgenios/dblackle/miniforge}"
@@ -11,9 +35,11 @@ export CONDA_PKGS_DIRS="${CONDA_PKGS_DIRS:-/projects/evgenios/dblackle/conda/pkg
 # Models live on /scratch: the old /projects/.../ollama/models store is empty now
 # and llama3:70b alone is ~40 GB.
 OLLAMA_DIR="${OLLAMA_DIR:-/scratch/dblackle/ollama}"
-export OLLAMA_MODELS="${OLLAMA_MODELS:-${OLLAMA_DIR}/models}"
-export HF_HOME="${HF_HOME:-/scratch/dblackle/hf}"
-export HF_DATASETS_CACHE="${HF_DATASETS_CACHE:-${HF_HOME}/datasets}"
+if [[ "$LOCAL" != 1 ]]; then        # locally: the Ollama service's and HF's own defaults
+    export OLLAMA_MODELS="${OLLAMA_MODELS:-${OLLAMA_DIR}/models}"
+    export HF_HOME="${HF_HOME:-/scratch/dblackle/hf}"
+    export HF_DATASETS_CACHE="${HF_DATASETS_CACHE:-${HF_HOME}/datasets}"
+fi
 LOCK_DIR="${LOCK_DIR:-/scratch/dblackle/.locks}"
 
 # --- models ------------------------------------------------------------------
@@ -44,7 +70,7 @@ else
     export JUDGE_LABEL="${OLLAMA_JUDGE_MODEL} (ollama)"
 fi
 
-OLLAMA_BIN="${OLLAMA_DIR}/bin/ollama"
+OLLAMA_BIN="${OLLAMA_BIN:-${OLLAMA_DIR}/bin/ollama}"
 
 # --- dataset file layout -----------------------------------------------------
 # Sets CORPUS_FILE, QUERIES_FILE, QRELS_FILE for dataset $1.
@@ -73,7 +99,11 @@ dataset_paths() {
 # --- config list -------------------------------------------------------------
 # configs_for <dataset>  ->  "method<TAB>dir" lines, in array-index order.
 configs_for() {
-    grep -v '^#' "${ROOT_DIR}/configs.tsv" | awk -F'\t' -v d="$1" '$1 == d { print $2 "\t" $3 }'
+    grep -v '^#' "${ROOT_DIR}/configs.tsv" | awk -F'\t' -v d="$1" '$1 == d { print $2 "\t" $3 }' |
+        if [[ "$LOCAL" == 1 ]]; then
+            awk -F'\t' -v OFS='\t' -v r="$REMOTE_ROOT" -v l="$RESULTS_ROOT" \
+                'index($2, r "/") == 1 { $2 = l substr($2, length(r) + 1) } { print }'
+        else cat; fi
 }
 
 # Ranked results file of a run folder (results_reRank.json preferred).
@@ -141,6 +171,12 @@ ref_qrels_for() {
 }
 
 activate_env() {
+    if [[ "$LOCAL" == 1 ]]; then
+        # shellcheck disable=SC1090
+        source "$LOCAL_CONDA_SH"
+        conda activate "$LOCAL_ENV"
+        return
+    fi
     module --quiet purge
     module load hosts/hopper
     module load gnu9/9.3.0
@@ -158,6 +194,22 @@ free_port() {
 
 start_ollama() {   # start_ollama <logfile>; sets OLLAMA_PID, OLLAMA_HOST
     local log=$1 port
+    if [[ "$LOCAL" == 1 ]]; then
+        # Use the system service (it has the pulled models); never stop it.
+        export OLLAMA_HOST="127.0.0.1:${LOCAL_OLLAMA_PORT}"
+        OLLAMA_PORT=$LOCAL_OLLAMA_PORT
+        OLLAMA_PID=""
+        if ! curl -sf "http://${OLLAMA_HOST}/api/tags" > /dev/null; then
+            systemctl is-active --quiet ollama || sudo systemctl start ollama
+            for _ in $(seq 1 30); do
+                curl -sf "http://${OLLAMA_HOST}/api/tags" > /dev/null && return 0
+                sleep 1
+            done
+            echo "ERROR: Ollama not up on ${OLLAMA_HOST}" >&2
+            return 1
+        fi
+        return 0
+    fi
     port=$(free_port)
     export OLLAMA_HOST="127.0.0.1:${port}"
     OLLAMA_PORT=$port
@@ -179,8 +231,9 @@ stop_ollama() {
     fi
 }
 
-model_present() {
-    "${OLLAMA_BIN}" list 2>/dev/null | awk 'NR > 1 { print $1 }' | grep -qx -- "$1"
+model_present() {   # locally a missing model is pulled
+    "${OLLAMA_BIN}" list 2>/dev/null | awk 'NR > 1 { print $1 }' | grep -qx -- "$1" && return 0
+    [[ "$LOCAL" == 1 ]] && "${OLLAMA_BIN}" pull "$1"
 }
 
 # --- vLLM judge server ----------------------------------------------------------

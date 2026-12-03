@@ -11,8 +11,10 @@ scifact	bins	/scratch/dblackle/results_simulated/bins_vec1_scifact_k10_bs1000000
 scifact	bins	/scratch/dblackle/results_simulated/bins_vec1_scifact_k10_bs10000000_dpb50	0.053	0.6516	0.8315
 scifact	bins	/scratch/dblackle/results_simulated/bins_vec1_scifact_k10_bs10000000_dpb1000	0.056	0.6483	0.8358
 scifact	bins	/scratch/dblackle/results_simulated/bins_vec0_scifact_k10_bs500000_dpb100	0.377	0.6540	0.8325
+scifact	bins	/scratch/dblackle/results_simulated/bins_vec0_scifact_k10_bs5000000_dpb100
 scifact	tree	/scratch/dblackle/results_simulated/tree_grid_scifact_b32_r16_s4_L10_q2_c4_k10	0.205	0.4022	0.4402
 scifact	tree	/scratch/dblackle/results_simulated/tree_grid_scifact_b32_r16_s8_L10_q16_c2_k10	0.207	0.6039	0.6616
+scifact	tree	/scratch/dblackle/results_simulated/tree_grid_scifact_b32_r16_s8_L30_q16_c8_k10
 scifact	tree	/scratch/dblackle/results_simulated/tree_grid_scifact_b32_r16_s1_L30_q16_c16_k10	0.214	0.6710	0.8214
 scifact	tree	/scratch/dblackle/results_simulated/tree_grid_scifact_b16_r16_s1_L30_q16_c16_k10	0.267	0.6691	0.8321
 scifact	tree	/scratch/dblackle/results_simulated/tree_grid_scifact_b4_r16_s1_L100_q16_c64_k10	0.287	0.6611	0.8406

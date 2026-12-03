@@ -10,6 +10,7 @@
 #   SKIP_SETUP=1 ./run_me.sh          # env/models already prepared
 #   JUDGE_BACKEND=ollama ./run_me.sh  # fallback: llama3:70b on Ollama (old, slower)
 #   FORCE=1 ./run_me.sh scifact       # redo Ragas for finished configs
+#   METHODS=tree ./run_me.sh fever    # only these methods (comma-separated, e.g. tree,pacmann)
 #
 # Context precision / context recall (ragas_context.py) are part of the normal
 # run: each RAG_<dataset> task scores every config of its method once its
@@ -51,19 +52,20 @@ export LIMIT
 # Measured (Nov 2026, A100 80GB) per 1000-query config: generation 17-35 min
 # (msmarco < nq < fever), Ragas eval with the vLLM judge 41-52 min (~2.5-3 s/query),
 # plus ~3 min vLLM start per task. A 5-config method is ~6-8 h from scratch;
-# scifact (300 queries) ~3 h. Default 4 h: short jobs start much sooner via backfill,
+# scifact (300 queries) ~3 h. Default 6 h: shorter jobs start sooner via backfill,
 # and a time-out loses nothing (the task resubmits itself with the same limit and resumes).
 # msmarco-v2* are unmeasured: the first run scans the big corpus for the doc cache.
 if [[ "$ALL_QUERIES" == 1 ]]; then
     DEFAULT_TIME=5-00:00:00            # gpuq maximum
     declare -A JOB_TIME_FOR=()
 else
-    DEFAULT_TIME=0-04:00:00
+    DEFAULT_TIME=0-06:00:00
     declare -A JOB_TIME_FOR=( [msmarco-v2-25m]=1-00:00:00
                               [msmarco-v2-50m]=1-00:00:00 [msmarco-v2]=1-00:00:00 )
 fi
 
 FORCE="${FORCE:-0}"
+METHODS="${METHODS:-}"
 REGENERATE="${REGENERATE:-0}"
 AUTO_RESUBMIT="${AUTO_RESUBMIT:-1}"
 MAX_RESUBMITS="${MAX_RESUBMITS:-10}"
@@ -83,7 +85,7 @@ if [[ "$CTX" == 1 ]]; then
     # speed: assume ~1-2 h per config; a time-out resubmits and resumes.
     if (( SMOKE > 0 )); then DEFAULT_TIME=0-01:00:00
     elif [[ "$ALL_QUERIES" == 1 ]]; then DEFAULT_TIME=2-00:00:00
-    else DEFAULT_TIME=0-04:00:00; fi
+    else DEFAULT_TIME=0-06:00:00; fi
     JOB_TIME_FOR=()
 else
     JOB_PREFIX=RAG; SLURM_SCRIPT=run_RAG.slurm
@@ -132,6 +134,7 @@ for ds in "${DATASETS[@]}"; do
     idx=()
     for i in "${!methods[@]}"; do
         m=${methods[$i]}
+        if [[ -n "$METHODS" && ",${METHODS}," != *",${m},"* ]]; then continue; fi
         n_total=0; n_done=0; n_skip=0
         while IFS=$'\t' read -r method dir; do
             [[ "$method" == "$m" ]] || continue
