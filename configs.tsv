@@ -12,12 +12,16 @@ scifact	bins	/scratch/dblackle/results_simulated/bins_vec1_scifact_k10_bs1000000
 scifact	bins	/scratch/dblackle/results_simulated/bins_vec1_scifact_k10_bs10000000_dpb1000	0.056	0.6483	0.8358
 scifact	bins	/scratch/dblackle/results_simulated/bins_vec0_scifact_k10_bs500000_dpb100	0.377	0.6540	0.8325
 scifact	bins	/scratch/dblackle/results_simulated/bins_vec0_scifact_k10_bs5000000_dpb100
+scifact	bins	/scratch/dblackle/results_simulated/bins_vec1_scifact_k10_bs100000_dpb50
+scifact	bins	/scratch/dblackle/results_simulated/bins_vec1_scifact_k10_bs500000_dpb1000
+scifact	bins	/scratch/dblackle/results_simulated/bins_vec0_scifact_k10_bs10000000_dpb100
 scifact	tree	/scratch/dblackle/results_simulated/tree_grid_scifact_b32_r16_s4_L10_q2_c4_k10	0.205	0.4022	0.4402
 scifact	tree	/scratch/dblackle/results_simulated/tree_grid_scifact_b32_r16_s8_L10_q16_c2_k10	0.207	0.6039	0.6616
 scifact	tree	/scratch/dblackle/results_simulated/tree_grid_scifact_b32_r16_s8_L30_q16_c8_k10
 scifact	tree	/scratch/dblackle/results_simulated/tree_grid_scifact_b32_r16_s1_L30_q16_c16_k10	0.214	0.6710	0.8214
 scifact	tree	/scratch/dblackle/results_simulated/tree_grid_scifact_b16_r16_s1_L30_q16_c16_k10	0.267	0.6691	0.8321
 scifact	tree	/scratch/dblackle/results_simulated/tree_grid_scifact_b4_r16_s1_L100_q16_c64_k10	0.287	0.6611	0.8406
+scifact	tree	/scratch/dblackle/results_simulated/tree_grid_scifact_b32_r16_s8_L10_q16_c8_k10
 scifact	pacmann	/scratch/dblackle/results_simulated/pacmann_scifact_k10_steps3_neighb16	0.153	0.4633	0.5733
 scifact	pacmann	/scratch/dblackle/results_simulated/pacmann_scifact_k10_steps3_neighb24	0.156	0.5436	0.6742
 scifact	pacmann	/scratch/dblackle/results_simulated/pacmann_scifact_k10_steps3_neighb40	0.161	0.6170	0.7865
@@ -26,6 +30,9 @@ scifact	pacmann	/scratch/dblackle/results_simulated/pacmann_scifact_k10_steps10_
 scifact	tiptoe	/scratch/dblackle/results/tiptoe_scifact_c5_m1_b320_h125_k10	0.102	0.5023	0.5902
 scifact	tiptoe	/scratch/dblackle/results_simulated/tiptoe_scifact_c2_m1_b320_h125_k10	0.102	0.5267	0.6200
 scifact	tiptoe	/scratch/dblackle/results/tiptoe_scifact_c1_m1_b320_h125_k10_fp8	0.102	0.5785	0.7020
+scifact	tiptoe	/scratch/dblackle/results_simulated/tiptoe_scifact_c21_m1_b40_h125_k10
+scifact	tiptoe	/scratch/dblackle/results_simulated/tiptoe_scifact_c2_m1_b40_h500_k10
+scifact	tiptoe	/scratch/dblackle/results_simulated/tiptoe_scifact_c1_m1_b320_h125_k10
 scifact	coeus	/scratch/dblackle/results_simulated/coeus_scifact_k10_f8192_tfbm25	0.206	0.5564	0.7541
 scifact	coeus	/scratch/dblackle/results/coeus_scifact_k10_f16384_tflog	0.209	0.5827	0.7687
 scifact	coeus	/scratch/dblackle/results_simulated/coeus_scifact_k10_f32768_tfbm25	0.214	0.6457	0.8063
@@ -37,6 +44,7 @@ msmarco	bins	/scratch/dblackle/results_simulated/bins_vec0_msmarco_k10_bs500000_
 msmarco	bins	/scratch/dblackle/results_simulated/bins_vec0_msmarco_k10_bs1000000_dpb500_vb50_vr30_ib24	1.651	0.2270	0.3787
 msmarco	bins	/scratch/dblackle/results_simulated/bins_vec0_msmarco_k10_bs1000000_dpb2500_vb100_vr30_ib24	1.794	0.2644	0.4476
 msmarco	bins	/scratch/dblackle/results_simulated/bins_vec0_msmarco_k10_bs10000000_dpb250_vb100_vr3_ib24
+msmarco	bins	/scratch/dblackle/results_simulated/bins_vec0_msmarco_k10_bs10000000_dpb500_vb50_vr30_ib24
 msmarco	tree	/scratch/dblackle/results_simulated/tree_grid_msmarco_b32_r128_s8_L100_q4_c128_k10	0.420	0.2453	0.4215
 msmarco	tree	/scratch/dblackle/results_simulated/tree_grid_msmarco_b64_r64_s8_L128_q8_c128_k10	0.486	0.2778	0.4809
 msmarco	tree	/scratch/dblackle/results_simulated/tree_grid_msmarco_b32_r32_s8_L400_q4_c128_k10	0.792	0.2883	0.4959
@@ -46,6 +54,8 @@ msmarco	tree	/scratch/dblackle/results_simulated/tree_grid_msmarco_b32_r32_s8_L1
 msmarco	tree	/scratch/dblackle/results_simulated/tree_grid_msmarco_b64_r64_s8_L128_q8_c16_k10
 msmarco	tree	/scratch/dblackle/results_simulated/tree_grid_msmarco_b64_r64_s8_L512_q8_c16_k10
 msmarco	tree	/scratch/dblackle/results_simulated/tree_grid_msmarco_b64_r16_s8_L512_q8_c128_k10
+msmarco	tree	/scratch/dblackle/results_simulated/tree_grid_msmarco_b32_r32_s8_L100_q4_c16_k10
+msmarco	tree	/scratch/dblackle/results_simulated/tree_grid_msmarco_b32_r16_s8_L512_q8_c128_k10
 msmarco	pacmann	/scratch/dblackle/results_simulated/pacmann_msmarco_k10_steps5_neighb48	0.293	0.1889	0.3305
 msmarco	pacmann	/scratch/dblackle/results_simulated/pacmann_msmarco_k10_steps10_neighb48	0.584	0.2682	0.4751
 msmarco	pacmann	/scratch/dblackle/results_simulated/pacmann_msmarco_k10_steps15_neighb32	0.838	0.2701	0.4764
@@ -58,6 +68,7 @@ msmarco	tiptoe	/scratch/dblackle/results_simulated/tiptoe_msmarco_c25196_m1_b320
 msmarco	tiptoe	/scratch/dblackle/results_simulated/tiptoe_msmarco_c25196_m2_b320_h500_k10	0.117	0.1609	0.2738
 msmarco	tiptoe	/scratch/dblackle/results_simulated/tiptoe_msmarco_c25196_m1_b320_h125_k10
 msmarco	tiptoe	/scratch/dblackle/results_simulated/tiptoe_msmarco_c25196_m2_b320_h125_k10
+msmarco	tiptoe	/scratch/dblackle/results_simulated/tiptoe_msmarco_c3537_m1_b320_h125_k10
 msmarco	coeus	/scratch/dblackle/results_simulated/coeus_msmarco_k10_f32768_tfbm25	5.871	0.1405	0.2866
 msmarco	coeus	/scratch/dblackle/results_simulated/coeus_msmarco_k10_f262144_tfbm25	5.940	0.1798	0.3711
 nq	bins	/scratch/dblackle/results_simulated/bins_text_nq_k10_bs100000_dpb250	0.057	0.2206	0.3635
@@ -65,21 +76,33 @@ nq	bins	/scratch/dblackle/results_simulated/bins_vec0_nq_k10_bs10000000_dpb250_v
 nq	bins	/scratch/dblackle/results_simulated/bins_vec0_nq_k10_bs1000000_dpb250_vb50_vr10_ib24	0.579	0.3130	0.4213
 nq	bins	/scratch/dblackle/results_simulated/bins_vec0_nq_k10_bs10000000_dpb250_vb100_vr10_ib24	0.616	0.3831	0.5332
 nq	bins	/scratch/dblackle/results_simulated/bins_vec0_nq_k10_bs1000000_dpb500_vb100_vr30_ib24	1.754	0.4346	0.6283
+nq	bins	/scratch/dblackle/results_simulated/bins_vec0_nq_k10_bs10000000_dpb100_vb50_vr10_ib24
+nq	bins	/scratch/dblackle/results_simulated/bins_vec0_nq_k10_bs1000000_dpb250_vb50_vr30_ib24
 nq	tree	/scratch/dblackle/results_simulated/tree_grid_nq_b32_r64_s2_L16_q8_c256_k10	0.335	0.3125	0.4550
 nq	tree	/scratch/dblackle/results_simulated/tree_grid_nq_b64_r16_s8_L128_q8_c128_k10	0.564	0.4225	0.6368
 nq	tree	/scratch/dblackle/results_simulated/tree_grid_nq_b64_r64_s8_L512_q8_c128_k10	0.810	0.4470	0.6663
 nq	tree	/scratch/dblackle/results_simulated/tree_grid_nq_b64_r64_s2_L512_q8_c512_k10	0.871	0.4627	0.6988
 nq	tree	/scratch/dblackle/results_simulated/tree_grid_nq_b8_r16_s2_L512_q8_c512_k10	1.613	0.4633	0.7006
+nq	tree	/scratch/dblackle/results_simulated/tree_grid_nq_b32_r64_s2_L16_q8_c64_k10
+nq	tree	/scratch/dblackle/results_simulated/tree_grid_nq_b64_r16_s2_L128_q8_c64_k10
 nq	pacmann	/scratch/dblackle/results_simulated/pacmann_nq_k10_steps5_neighb48	0.286	0.3771	0.5623
 nq	pacmann	/scratch/dblackle/results_simulated/pacmann_nq_k10_steps10_neighb40	0.557	0.4385	0.6576
 nq	pacmann	/scratch/dblackle/results_simulated/pacmann_nq_k10_steps10_neighb48	0.569	0.4456	0.6667
 nq	pacmann	/scratch/dblackle/results_simulated/pacmann_nq_k10_steps20_neighb48	1.130	0.4705	0.7035
 nq	pacmann	/scratch/dblackle/results_simulated/pacmann_nq_k10_steps30_neighb48	1.690	0.4757	0.7118
+nq	pacmann	/scratch/dblackle/results_simulated/pacmann_nq_k10_steps5_neighb40
+nq	pacmann	/scratch/dblackle/results_simulated/pacmann_nq_k10_steps10_neighb32
+nq	pacmann	/scratch/dblackle/results_simulated/pacmann_nq_k10_steps15_neighb32
+nq	pacmann	/scratch/dblackle/results_simulated/pacmann_nq_k10_steps20_neighb40
 nq	tiptoe	/scratch/dblackle/results/tiptoe_nq_c268_m1_b320_h125_k10	0.109	0.2287	0.2744
 nq	tiptoe	/scratch/dblackle/results/tiptoe_nq_c268_m2_b320_h125_k10	0.110	0.2406	0.2935
 nq	tiptoe	/scratch/dblackle/results/tiptoe_nq_c10726_m2_b320_h125_k10_fp8	0.111	0.2248	0.3098
 nq	tiptoe	/scratch/dblackle/results/tiptoe_nq_c67_m2_b320_h125_k10_fp8	0.115	0.2562	0.3105
 nq	tiptoe	/scratch/dblackle/results/tiptoe_nq_c67_m2_b160_h125_k10	0.115	0.2588	0.3107
+nq	tiptoe	/scratch/dblackle/results_simulated/tiptoe_nq_c10726_m1_b40_h125_k10
+nq	tiptoe	/scratch/dblackle/results_simulated/tiptoe_nq_c10726_m1_b320_h125_k10
+nq	tiptoe	/scratch/dblackle/results_simulated/tiptoe_nq_c1073_m2_b320_h125_k10
+nq	tiptoe	/scratch/dblackle/results_simulated/tiptoe_nq_c10726_m2_b320_h125_k10
 nq	coeus	/scratch/dblackle/results_simulated/coeus_nq_k10_f8192_tfbm25	1.921	0.1743	0.3194
 nq	coeus	/scratch/dblackle/results_simulated/coeus_nq_k10_f32768_tfbm25	1.928	0.2399	0.4419
 nq	coeus	/scratch/dblackle/results_simulated/coeus_nq_k10_f262144_tfbm25	1.997	0.2617	0.4744
@@ -97,6 +120,7 @@ fever	tree	/scratch/dblackle/results_simulated/tree_grid_fever_b32_r32_s8_L800_q
 fever	tree	/scratch/dblackle/results_simulated/tree_grid_fever_b32_r32_s8_L100_q4_c16_k10
 fever	tree	/scratch/dblackle/results_simulated/tree_grid_fever_b32_r32_s8_L100_q4_c32_k10
 fever	tree	/scratch/dblackle/results_simulated/tree_grid_fever_b32_r16_s2_L512_q2_c64_k10
+fever	tree	/scratch/dblackle/results_simulated/tree_grid_fever_b32_r16_s2_L128_q2_c64_k10
 fever	pacmann	/scratch/dblackle/results_simulated/pacmann_fever_k10_steps5_neighb48	0.296	0.4709	0.5086
 fever	pacmann	/scratch/dblackle/results_simulated/pacmann_fever_k10_steps10_neighb40	0.558	0.6027	0.6612
 fever	pacmann	/scratch/dblackle/results_simulated/pacmann_fever_k10_steps15_neighb32	0.820	0.6185	0.6820
@@ -105,6 +129,7 @@ fever	pacmann	/scratch/dblackle/results_simulated/pacmann_fever_k10_steps30_neig
 fever	pacmann	/scratch/dblackle/results_simulated/pacmann_fever_k10_steps10_neighb32
 fever	pacmann	/scratch/dblackle/results_simulated/pacmann_fever_k10_steps20_neighb24
 fever	pacmann	/scratch/dblackle/results_simulated/pacmann_fever_k10_steps20_neighb40
+fever	pacmann	/scratch/dblackle/results_simulated/pacmann_fever_k10_steps15_neighb40
 fever	tiptoe	/scratch/dblackle/results/tiptoe_fever_c2167_m1_b320_h500_k10_fp8	0.115	0.3132	0.3213
 fever	tiptoe	/scratch/dblackle/results_simulated/tiptoe_fever_c21666_m2_b320_h500_k10	0.115	0.3240	0.3452
 fever	tiptoe	/scratch/dblackle/results_simulated/tiptoe_fever_c2167_m2_b320_h500_k10	0.115	0.3397	0.3413
@@ -113,6 +138,9 @@ fever	tiptoe	/scratch/dblackle/results_simulated/tiptoe_fever_c135_m2_b320_h125_
 fever	tiptoe	/scratch/dblackle/results/tiptoe_fever_c21666_m1_b320_h125_k10_fp8
 fever	tiptoe	/scratch/dblackle/results/tiptoe_fever_c10833_m2_b320_h125_k10
 fever	tiptoe	/scratch/dblackle/results_simulated/tiptoe_fever_c2167_m2_b320_h125_k10
+fever	tiptoe	/scratch/dblackle/results_simulated/tiptoe_fever_c21666_m1_b40_h125_k10
+fever	tiptoe	/scratch/dblackle/results_simulated/tiptoe_fever_c21666_m1_b320_h125_k10
+fever	tiptoe	/scratch/dblackle/results_simulated/tiptoe_fever_c21666_m2_b320_h125_k10
 fever	coeus	/scratch/dblackle/results_simulated/coeus_fever_k10_f8192_tfbm25	3.672	0.3203	0.4601
 fever	coeus	/scratch/dblackle/results_simulated/coeus_fever_k10_f32768_tfbm25	3.679	0.4895	0.6674
 fever	coeus	/scratch/dblackle/results_simulated/coeus_fever_k10_f262144_tfbm25	3.748	0.5994	0.7813
