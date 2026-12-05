@@ -85,6 +85,11 @@ nq	tree	/scratch/dblackle/results_simulated/tree_grid_nq_b64_r64_s2_L512_q8_c512
 nq	tree	/scratch/dblackle/results_simulated/tree_grid_nq_b8_r16_s2_L512_q8_c512_k10	1.613	0.4633	0.7006
 nq	tree	/scratch/dblackle/results_simulated/tree_grid_nq_b32_r64_s2_L16_q8_c64_k10
 nq	tree	/scratch/dblackle/results_simulated/tree_grid_nq_b64_r16_s2_L128_q8_c64_k10
+nq	tree	/scratch/dblackle/results_simulated/tree_grid_nq_b64_r64_s8_L128_q8_c16_k10
+nq	tree	/scratch/dblackle/results_simulated/tree_grid_nq_b64_r64_s2_L128_q8_c64_k10
+nq	tree	/scratch/dblackle/results_simulated/tree_grid_nq_b64_r16_s8_L512_q8_c128_k10
+nq	tree	/scratch/dblackle/results_simulated/tree_grid_nq_b64_r64_s2_L128_q8_c512_k10
+nq	tree	/scratch/dblackle/results_simulated/tree_grid_nq_b8_r64_s2_L512_q8_c512_k10
 nq	pacmann	/scratch/dblackle/results_simulated/pacmann_nq_k10_steps5_neighb48	0.286	0.3771	0.5623
 nq	pacmann	/scratch/dblackle/results_simulated/pacmann_nq_k10_steps10_neighb40	0.557	0.4385	0.6576
 nq	pacmann	/scratch/dblackle/results_simulated/pacmann_nq_k10_steps10_neighb48	0.569	0.4456	0.6667
@@ -121,6 +126,9 @@ fever	tree	/scratch/dblackle/results_simulated/tree_grid_fever_b32_r32_s8_L100_q
 fever	tree	/scratch/dblackle/results_simulated/tree_grid_fever_b32_r32_s8_L100_q4_c32_k10
 fever	tree	/scratch/dblackle/results_simulated/tree_grid_fever_b32_r16_s2_L512_q2_c64_k10
 fever	tree	/scratch/dblackle/results_simulated/tree_grid_fever_b32_r16_s2_L128_q2_c64_k10
+fever	tree	/scratch/dblackle/results_simulated/tree_grid_fever_b32_r32_s8_L100_q4_c64_k10
+fever	tree	/scratch/dblackle/results_simulated/tree_grid_fever_b64_r64_s2_L512_q8_c64_k10
+fever	tree	/scratch/dblackle/results_simulated/tree_grid_fever_b32_r16_s2_L512_q8_c512_k10
 fever	pacmann	/scratch/dblackle/results_simulated/pacmann_fever_k10_steps5_neighb48	0.296	0.4709	0.5086
 fever	pacmann	/scratch/dblackle/results_simulated/pacmann_fever_k10_steps10_neighb40	0.558	0.6027	0.6612
 fever	pacmann	/scratch/dblackle/results_simulated/pacmann_fever_k10_steps15_neighb32	0.820	0.6185	0.6820
