@@ -154,7 +154,7 @@ SECONDS=0
 if [[ "$JUDGE_BACKEND" == vllm ]]; then
     start_vllm "${ROOT_DIR}/logs/vllm_ctx_${DATASET}_${METHOD}_${SLURM_JOB_ID}.log"
     echo "vLLM ready after ${SECONDS}s"
-    judge_flags=(--judge-backend openai --judge-base-url "$JUDGE_BASE_URL" --judge-model "$JUDGE_MODEL")
+    judge_flags=(--judge-backend openai --judge-base-url "$JUDGE_BASE_URL" --judge-model "$JUDGE_MODEL" --judge-stop-token-ids "$JUDGE_STOP_TOKEN_IDS")
 else
     start_ollama "${ROOT_DIR}/logs/ollama_ctx_${DATASET}_${METHOD}_${SLURM_JOB_ID}.log"
     model_present "$JUDGE_MODEL" || { echo "ERROR: ${JUDGE_MODEL} missing; run run_setup.slurm"; exit 1; }

@@ -104,14 +104,15 @@ fi
 if [[ -f "${JUDGE_HF_PATH}/.complete_${JUDGE_HF_REVISION}" ]]; then
     echo "Judge weights present at ${JUDGE_HF_PATH}."
 else
-    echo "Downloading ${JUDGE_HF_REPO}@${JUDGE_HF_REVISION} to ${JUDGE_HF_PATH} (~40 GB)..."
+    echo "Downloading ${JUDGE_HF_REPO}@${JUDGE_HF_REVISION} to ${JUDGE_HF_PATH} (~61 GB)..."
     mkdir -p "$JUDGE_HF_PATH"
     env -u LD_PRELOAD LD_LIBRARY_PATH= "${VLLM_ENV}/bin/python" - <<PY
 from huggingface_hub import snapshot_download
 snapshot_download(repo_id="${JUDGE_HF_REPO}", revision="${JUDGE_HF_REVISION}", local_dir="${JUDGE_HF_PATH}")
 PY
-    n=$(ls "${JUDGE_HF_PATH}"/*.safetensors 2>/dev/null | wc -l)
-    [[ -f "${JUDGE_HF_PATH}/config.json" && "$n" -ge 9 ]] || { echo "ERROR: judge download incomplete (${n} shards)"; exit 1; }
+    # Every shard the index names must be there (9 for the old Llama-3-70B AWQ, 16 for Qwen3-30B-A3B).
+    missing=$(python3 -c "import json, os, sys; d = sys.argv[1]; idx = json.load(open(os.path.join(d, 'model.safetensors.index.json'))); print(sum(not os.path.exists(os.path.join(d, f)) for f in set(idx['weight_map'].values())))" "$JUDGE_HF_PATH" 2>/dev/null || echo index)
+    [[ -f "${JUDGE_HF_PATH}/config.json" && "$missing" == 0 ]] || { echo "ERROR: judge download incomplete (missing shards: ${missing})"; exit 1; }
     touch "${JUDGE_HF_PATH}/.complete_${JUDGE_HF_REVISION}"
 fi
 

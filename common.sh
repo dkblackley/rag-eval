@@ -20,9 +20,11 @@ if [[ "$LOCAL" == 1 ]]; then
     LOCAL_OLLAMA_PORT="${LOCAL_OLLAMA_PORT:-11434}"
     OLLAMA_BIN="${OLLAMA_BIN:-ollama}"
     JUDGE_BACKEND="${JUDGE_BACKEND:-ollama}"
-    # One 16 GB GPU (70b judge spills into RAM): keep concurrency low.
+    # One 16 GB GPU (RTX 5080): Qwen3-8B judge (thinking off, see RAG.py), Q4
+    # (~5 GB). Set OLLAMA_NUM_PARALLEL>=2 on the service (8 with a q8_0 KV cache).
+    OLLAMA_JUDGE_MODEL="${OLLAMA_JUDGE_MODEL:-qwen3:8b}"
     GEN_WORKERS="${GEN_WORKERS:-2}"
-    JUDGE_WORKERS="${JUDGE_WORKERS:-1}"
+    JUDGE_WORKERS="${JUDGE_WORKERS:-2}"
     EVAL_CHUNK="${EVAL_CHUNK:-20}"
 fi
 
@@ -43,23 +45,30 @@ fi
 LOCK_DIR="${LOCK_DIR:-/scratch/dblackle/.locks}"
 
 # --- models ------------------------------------------------------------------
-# Generator: Ollama. Judge: vLLM serving the AWQ 4-bit Llama-3-70B-Instruct
-# (same base model as Ollama's llama3:70b, but vLLM batches many requests per
-# pass over the weights). JUDGE_BACKEND=ollama falls back to llama3:70b on Ollama.
-export GENERATOR_MODEL="${GENERATOR_MODEL:-qwen2.5:7b-instruct}"
+# Generator: Llama-3.1-8B-Instruct on Ollama, from another family than the judge
+# (no judge self-preference). Judge: vLLM serving Qwen3-30B-A3B-Instruct-2507 in
+# bf16 (MoE, ~3B active parameters per token; the 2507 Instruct model has no
+# thinking mode). JUDGE_BACKEND=ollama falls back to llama3:70b on Ollama.
+# Earlier runs: generator qwen2.5:7b-instruct, judge AWQ Llama-3-70B-Instruct.
+export GENERATOR_MODEL="${GENERATOR_MODEL:-llama3.1:8b}"
 JUDGE_BACKEND="${JUDGE_BACKEND:-vllm}"
 OLLAMA_JUDGE_MODEL="${OLLAMA_JUDGE_MODEL:-llama3:70b}"
 EMBED_MODEL="${EMBED_MODEL:-sentence-transformers/all-MiniLM-L6-v2}"
 
 VLLM_ENV="${VLLM_ENV:-/projects/evgenios/dblackle/conda/envs/vllm}"
 VLLM_VERSION="${VLLM_VERSION:-0.11.0}"
-JUDGE_HF_REPO="${JUDGE_HF_REPO:-casperhansen/llama-3-70b-instruct-awq}"
-JUDGE_HF_REVISION="${JUDGE_HF_REVISION:-e578178ea893ca5e3326afd15da5aefa37e84d69}"
-JUDGE_HF_PATH="${JUDGE_HF_PATH:-/scratch/dblackle/hf/models/llama-3-70b-instruct-awq}"
+JUDGE_HF_REPO="${JUDGE_HF_REPO:-Qwen/Qwen3-30B-A3B-Instruct-2507}"
+JUDGE_HF_REVISION="${JUDGE_HF_REVISION:-0d7cf23991f47feeb3a57ecb4c9cee8ea4a17bfe}"
+JUDGE_HF_PATH="${JUDGE_HF_PATH:-/scratch/dblackle/hf/models/qwen3-30b-a3b-instruct-2507}"
+# Sent with every vLLM request (see RAG.py): Qwen's <|im_end|>, <|endoftext|>.
+# The old Llama-3 judge needed 128001,128009.
+JUDGE_STOP_TOKEN_IDS="${JUDGE_STOP_TOKEN_IDS:-151645,151643}"
 VLLM_SERVED_NAME="judge"
 VLLM_MAX_LEN="${VLLM_MAX_LEN:-8192}"          # Llama-3's context, same as the old num_ctx
 VLLM_MAX_SEQS="${VLLM_MAX_SEQS:-32}"
-VLLM_GPU_UTIL="${VLLM_GPU_UTIL:-0.90}"
+# bf16 Qwen3-30B-A3B is ~61 GB of the A100's 80: 0.94 leaves ~12 GB of KV cache
+# (~98 KB/token, so ~120k tokens for the 32 concurrent requests).
+VLLM_GPU_UTIL="${VLLM_GPU_UTIL:-0.94}"
 CACHE_ROOT="${CACHE_ROOT:-/scratch/dblackle/.cache}"
 
 if [[ "$JUDGE_BACKEND" == vllm ]]; then
@@ -256,7 +265,7 @@ start_vllm() {   # start_vllm <logfile>; sets VLLM_PID, VLLM_PORT, JUDGE_BASE_UR
             --gpu-memory-utilization "$VLLM_GPU_UTIL" \
             > "$log" 2>&1 &
     VLLM_PID=$!
-    # Loading ~40 GB from /scratch plus CUDA-graph capture takes minutes.
+    # Loading ~61 GB from /scratch plus CUDA-graph capture takes minutes.
     for _ in $(seq 1 360); do
         if curl -sf "http://127.0.0.1:${VLLM_PORT}/v1/models" > /dev/null; then return 0; fi
         if ! kill -0 "$VLLM_PID" 2>/dev/null; then break; fi

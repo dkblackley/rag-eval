@@ -163,7 +163,7 @@ def build_references(qids, relevant, docs, max_doc_chars, ref_max_chars):
 # ==========================================
 # Cost estimate
 # ==========================================
-def estimate(qids, eval_rows, refs, chars_per_token=4.0):
+def estimate(qids, eval_rows, refs, precision_k=0, chars_per_token=4.0):
     """Judge calls and prompt tokens (the real ragas prompt strings, ~4 chars/token)."""
     from ragas.metrics._context_precision import QAC, ContextPrecisionPrompt
     from ragas.metrics._context_recall import QCA, ContextRecallClassificationPrompt
@@ -173,7 +173,7 @@ def estimate(qids, eval_rows, refs, chars_per_token=4.0):
     max_cp = max_cr = 0
     for q in qids:
         question, contexts, answer = eval_rows[q]
-        for c in contexts:
+        for c in (contexts[:precision_k] if precision_k else contexts):
             n = len(cp_prompt.to_string(QAC(question=question, context=c, answer=answer)))
             cp_calls += 1; cp_chars += n; max_cp = max(max_cp, n)
         if q in refs:
@@ -252,9 +252,12 @@ def score(qids, eval_rows, refs, args, out_csv, deadline, margin):
         print(f"Scoring chunk {c + 1}/{n_chunks} ({len(chunk)} queries, {len(with_ref)} with a reference)...", flush=True)
 
         # One evaluate() per metric: recall only for queries that have a reference.
+        # Precision (one judge call per passage) sees only the top --precision-k passages;
+        # recall is one call per query and sees all of them.
+        k = args.precision_k or None
         ds_cp = Dataset.from_dict({
             "user_input": [eval_rows[q][0] for q in chunk],
-            "retrieved_contexts": [eval_rows[q][1] for q in chunk],
+            "retrieved_contexts": [eval_rows[q][1][:k] for q in chunk],
             "response": [eval_rows[q][2] for q in chunk],
         })
         res_cp = evaluate(dataset=ds_cp, metrics=[cp], llm=judge_llm, embeddings=judge_embeddings,
@@ -277,6 +280,7 @@ def score(qids, eval_rows, refs, args, out_csv, deadline, margin):
             CP_COL: [cp_scores.get(q, math.nan) for q in chunk],
             CR_COL: [cr_scores.get(q, math.nan) for q in chunk],
             "n_contexts": [len(eval_rows[q][1]) for q in chunk],
+            "n_precision_contexts": [len(eval_rows[q][1][:k]) for q in chunk],
             "reference_docids": [";".join(refs[q][1]) if q in refs else "" for q in chunk],
         })
         write_header = not os.path.exists(out_csv) or os.path.getsize(out_csv) == 0
@@ -353,11 +357,14 @@ def main():
     p.add_argument("--judge-model", default=None)
     p.add_argument("--judge-num-ctx", type=int, default=8192)
     p.add_argument("--judge-max-tokens", type=int, default=1024)
-    p.add_argument("--judge-stop-token-ids", default="128001,128009")
+    p.add_argument("--judge-stop-token-ids", default="")   # Llama-3 vLLM judge: 128001,128009
     p.add_argument("--ollama-port", type=int, default=11434)
     p.add_argument("--timeout", type=int, default=900)
     p.add_argument("--max-workers", type=int, default=32)
     p.add_argument("--eval-chunk", type=int, default=200)
+    p.add_argument("--precision-k", type=int, default=int(os.environ.get("CTX_PRECISION_K", 5)),
+                   help="context_precision judges only the top K retrieved passages (0 = all). "
+                        "Rank-weighted, so the top ones dominate anyway; halves the judge calls at k=10.")
     p.add_argument("--deadline", type=float, default=0)
     p.add_argument("--deadline-margin", type=float, default=900)
     p.add_argument("--restart", action="store_true", help="Discard the sidecar and markers first.")
@@ -401,7 +408,7 @@ def main():
           f"(qrels-relevant passage text from {ref_qrels}).  Data loaded at {time.time() - started:.0f}s")
 
     if args.estimate:
-        estimate(qids, eval_rows, refs)
+        estimate(qids, eval_rows, refs, args.precision_k)
         return
 
     if args.smoke:
@@ -409,7 +416,7 @@ def main():
         if os.path.exists(smoke_csv):
             os.remove(smoke_csv)
         sel = qids[:args.smoke]
-        estimate(sel, eval_rows, refs)
+        estimate(sel, eval_rows, refs, args.precision_k)
         t0 = time.time()
         score(sel, eval_rows, refs, args, smoke_csv, 0, 0)
         took = time.time() - t0
@@ -429,11 +436,13 @@ def main():
     final = summarise(args.ctx_csv, qids, args.metadata_suffix)
     if covers_all and args.metadata_suffix:
         final.update(summarise(args.ctx_csv, qids, ""))   # the sample was every judged query
-    final["rag_ctx_judge"] = os.environ.get("JUDGE_LABEL", args.judge_model or os.environ.get("JUDGE_MODEL", "llama3:70b"))
+    final["rag_ctx_judge"] = os.environ.get("JUDGE_LABEL", args.judge_model or os.environ.get("JUDGE_MODEL", "qwen3:8b"))
     final["rag_ctx_reference"] = (f"context_recall reference = qrels-relevant passage text "
                                   f"({os.path.basename(ref_qrels)}, rel>0, {args.max_doc_chars} chars/passage, "
                                   f"{args.ref_max_chars} chars total); context_precision = "
-                                  f"LLMContextPrecisionWithoutReference (no reference)")
+                                  f"LLMContextPrecisionWithoutReference (no reference) over the top "
+                                  f"{args.precision_k or 'all'} passages")
+    final["context_precision_k"] = args.precision_k or "all"
     if args.metadata:
         print(f"\nUpdating {args.metadata} with {final}")
         update_json_file(args.metadata, final)

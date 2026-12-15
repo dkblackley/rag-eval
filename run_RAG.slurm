@@ -274,7 +274,7 @@ if (( ${#EVAL_TODO[@]} + ${#CTX_TODO[@]} > 0 )) && (( $(time_left) >= MIN_START_
     if [[ "$JUDGE_BACKEND" == vllm ]]; then
         start_vllm "${ROOT_DIR}/logs/vllm_${DATASET}_${METHOD}_${SLURM_JOB_ID}.log"
         echo "vLLM ready after ${SECONDS}s of this phase"
-        judge_flags=(--judge-backend openai --judge-base-url "$JUDGE_BASE_URL" --judge-model "$JUDGE_MODEL")
+        judge_flags=(--judge-backend openai --judge-base-url "$JUDGE_BASE_URL" --judge-model "$JUDGE_MODEL" --judge-stop-token-ids "$JUDGE_STOP_TOKEN_IDS")
     else
         start_ollama "${ROOT_DIR}/logs/ollama_${DATASET}_${METHOD}_${SLURM_JOB_ID}_judge.log"
         model_present "$JUDGE_MODEL" || { echo "ERROR: ${JUDGE_MODEL} missing; run run_setup.slurm"; exit 1; }

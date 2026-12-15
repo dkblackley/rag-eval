@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Local (non-Slurm) context precision / recall pass, the same thing phase C of
 # run_RAG.slurm does, for every config of one method of one dataset.
-# Judge: llama3:70b on the local Ollama service (run_me.sh's JUDGE_BACKEND=ollama
-# fallback model), split across GPU and RAM. Resumable: re-run the same command
+# Judge: qwen3:8b (thinking off) on the local Ollama service, entirely on the
+# 16 GB GPU (JUDGE=llama3:70b for the old judge, split across GPU and RAM). Resumable: re-run the same command
 # and it continues from the sidecar CSV.
 #
 #   ./local_ctx.sh fever coeus                 # 1000-query sample, all 3 configs
@@ -18,11 +18,11 @@ export DATASETS_ROOT=${DATASETS_ROOT:-/home/yelnat/Nextcloud/10TB-STHDD/datasets
 export CACHE_ROOT=${CACHE_ROOT:-$DATASETS_ROOT/.cache}
 export JUDGE_BACKEND=ollama
 LIMIT=${LIMIT:-1000}; SMOKE=${SMOKE:-0}
-JUDGE=${JUDGE:-llama3:70b}
+JUDGE=${JUDGE:-qwen3:8b}
 PORT=11434
 export LIMIT
 export JUDGE_MODEL=$JUDGE
-export JUDGE_LABEL="${JUDGE} (ollama, local RTX 5080 + CPU offload)"
+export JUDGE_LABEL="${JUDGE} (ollama, local RTX 5080)"
 cd "$ROOT_DIR"
 source common.sh            # dataset_paths, output_names, ctx_done, ...
 source ~/miniconda3/etc/profile.d/conda.sh
@@ -66,7 +66,7 @@ for dir in "${DIRS[@]}"; do
         --ref-cache "$CACHE_ROOT/rag_refs/${DS}_refdocs.jsonl" \
         --metadata "$metadata" --metadata-suffix "$metadata_suffix" \
         --done-marker "$ctx_done_marker" --all-done-marker "$ctx_all_done_marker" \
-        --limit "$LIMIT" --timeout 3600 --max-workers 1 --eval-chunk 20 \
+        --limit "$LIMIT" --timeout 3600 --max-workers ${JUDGE_WORKERS:-2} --eval-chunk 20 \
         --judge-backend ollama --judge-model "$JUDGE" --ollama-port $PORT \
         "${extra[@]}" || FAILED+=("$dir")
     echo "--- rc done in ${SECONDS}s  $(basename "$dir")"

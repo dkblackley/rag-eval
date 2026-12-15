@@ -14,9 +14,9 @@
 # Local defaults (common.sh, LOCAL=1), override from the environment:
 #   LOCAL_ROOT=~/Nextcloud/10TB-STHDD/datasets  datasets + synced run folders
 #                                               (/scratch/dblackle/... in configs.tsv -> $LOCAL_ROOT/...)
-#   judge: llama3:70b on the system Ollama service (OLLAMA_JUDGE_MODEL=...)
-#   generator: qwen2.5:7b-instruct (GENERATOR_MODEL=...); missing models are pulled
-#   GEN_WORKERS=2 JUDGE_WORKERS=1 EVAL_CHUNK=20, conda env rag_eval (LOCAL_ENV=...)
+#   judge: qwen3:8b, thinking off, on the system Ollama service (OLLAMA_JUDGE_MODEL=...)
+#   generator: llama3.1:8b (GENERATOR_MODEL=...); missing models are pulled
+#   GEN_WORKERS=2 JUDGE_WORKERS=2 EVAL_CHUNK=20, conda env rag_eval (LOCAL_ENV=...)
 #
 # Logs: logs_local/<RAG|RAGCTX>_<dataset>_<method>.log; per-config detail in
 # <run dir>/rag.out|err and rag_ctx.out|err.

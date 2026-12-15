@@ -305,7 +305,10 @@ class RAGGenerator:
 def build_judge(args):
     """Construct the local judge LLM + embeddings and bind them to the metrics.
 
-    backend "ollama": judge served by the task's Ollama (llama3:70b gguf).
+    backend "ollama": judge served by the task's Ollama (local default qwen3:8b,
+    which fits a 16 GB GPU; earlier runs used llama3:70b). Thinking is turned off
+    for models that have it (Qwen3): Ragas wants plain JSON, and the reasoning
+    text is slow and breaks its parsing.
     backend "openai": any OpenAI-compatible server, here vLLM serving the AWQ
     Llama-3-70B-Instruct. answer_relevancy's n=strictness samples go out as
     separate n=1 requests (bypass_n, same as Ollama); both backends sample at
@@ -316,7 +319,7 @@ def build_judge(args):
     from ragas.embeddings import LangchainEmbeddingsWrapper
     from ragas.metrics import faithfulness, answer_relevancy
 
-    judge_model = args.judge_model or os.environ.get("JUDGE_MODEL", "llama3:70b")
+    judge_model = args.judge_model or os.environ.get("JUDGE_MODEL", "qwen2.5:14b-instruct")
     if args.judge_backend == "openai":
         from langchain_openai import ChatOpenAI
         print(f"Initializing Judge ({judge_model} via OpenAI-compatible server {args.judge_base_url})...")
@@ -345,6 +348,7 @@ def build_judge(args):
             temperature=0,          # Deterministic grading
             num_ctx=args.judge_num_ctx,
             base_url=f"http://127.0.0.1:{args.ollama_port}",
+            reasoning=False if judge_model.startswith("qwen3") else None,
         )
     # bypass_n: otherwise ragas sets .n on this shared client per call, so with
     # concurrent workers n=1 metrics randomly get n=3 (3x the judge work).
@@ -532,7 +536,7 @@ def summarise(args, qids, suffix=""):
         summary[f"{col}_nan{suffix}"] = int(s.isna().sum())
     summary[f"rag_num_queries{suffix}"] = int(len(df))
     summary["rag_generator"] = os.environ.get("GENERATOR_MODEL", args.generator_model or "qwen2.5:7b-instruct")
-    summary["rag_judge"] = os.environ.get("JUDGE_LABEL", args.judge_model or os.environ.get("JUDGE_MODEL", "llama3:70b"))
+    summary["rag_judge"] = os.environ.get("JUDGE_LABEL", args.judge_model or os.environ.get("JUDGE_MODEL", "qwen2.5:14b-instruct"))
     return summary
 
 
@@ -576,9 +580,10 @@ if __name__ == "__main__":
                    help="Judge context window in tokens.")
     p.add_argument("--judge-max-tokens", type=int, default=1024,
                    help="Max tokens per judge reply (openai/vLLM backend).")
-    p.add_argument("--judge-stop-token-ids", default="128001,128009",
-                   help="Comma-separated stop token ids sent to the vLLM judge "
-                        "(Llama-3 <|end_of_text|>,<|eot_id|>; empty to disable).")
+    p.add_argument("--judge-stop-token-ids", default="",
+                   help="Comma-separated stop token ids sent to the vLLM judge. Empty (default) "
+                        "uses the model's own; for the Llama-3-70B AWQ judge pass 128001,128009 "
+                        "(<|end_of_text|>,<|eot_id|>). Ids are model-specific.")
     p.add_argument("--timeout", type=int, default=600,
                    help="Timeout in seconds per LLM/embedding call during evaluation.")
     p.add_argument("--judge-backend", choices=["ollama", "openai"], default="ollama",
