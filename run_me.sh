@@ -50,18 +50,21 @@ ALL_QUERIES="${ALL_QUERIES:-0}"
 if [[ "$ALL_QUERIES" == 1 ]]; then LIMIT=0; else LIMIT="${LIMIT:-1000}"; fi
 export LIMIT
 
-# --- wall time of ONE task (one method = 2-5 configs, run one after another) ----------
-# Measured (Nov 2026, A100 80GB) per 1000-query config: generation 17-35 min
-# (msmarco < nq < fever), Ragas eval with the vLLM judge 41-52 min (~2.5-3 s/query),
-# plus ~3 min vLLM start per task. A 5-config method is ~6-8 h from scratch;
-# scifact (300 queries) ~3 h. Default 6 h: shorter jobs start sooner via backfill,
-# and a time-out loses nothing (the task resubmits itself with the same limit and resumes).
+# --- wall time of ONE task (one method = 2-8 configs, run one after another) ----------
+# Measured (Nov 2026, A100 80GB, old setup: qwen2.5-7b generator with 4 workers, AWQ
+# Llama-3-70B judge) per 1000-query config: generation 17-35 min (msmarco < nq < fever),
+# Ragas eval 41-52 min, plus ~3 min vLLM start per task. The current setup (16 generator
+# workers, Qwen3-30B-A3B judge with ~3B active parameters) is expected to be several
+# times faster, but is not measured yet. Default 2.5 h: short jobs start sooner via
+# backfill, and a time-out loses at most one chunk (the task resubmits itself, with at
+# least run_RAG.slurm's MIN_RESUBMIT_TIME, and resumes), so a method needing longer
+# just takes a few links of the chain.
 # msmarco-v2* are unmeasured: the first run scans the big corpus for the doc cache.
 if [[ "$ALL_QUERIES" == 1 ]]; then
     DEFAULT_TIME=5-00:00:00            # gpuq maximum
     declare -A JOB_TIME_FOR=()
 else
-    DEFAULT_TIME=0-06:00:00
+    DEFAULT_TIME=0-02:30:00
     declare -A JOB_TIME_FOR=( [msmarco-v2-25m]=1-00:00:00
                               [msmarco-v2-50m]=1-00:00:00 [msmarco-v2]=1-00:00:00 )
 fi
@@ -71,7 +74,7 @@ METHODS="${METHODS:-}"
 PARTITION="${PARTITION:-contrib-gpuq}"
 REGENERATE="${REGENERATE:-0}"
 AUTO_RESUBMIT="${AUTO_RESUBMIT:-1}"
-MAX_RESUBMITS="${MAX_RESUBMITS:-10}"
+MAX_RESUBMITS="${MAX_RESUBMITS:-20}"   # 2.5 h links: room for ~50 h per method
 RAG_TAG="${RAG_TAG:-}"
 DRY_RUN="${DRY_RUN:-0}"
 CTX="${CTX:-0}"

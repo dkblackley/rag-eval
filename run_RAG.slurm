@@ -33,7 +33,8 @@
 # Env (set by run_me.sh):
 #   DATASET        scifact | msmarco | nq | fever | msmarco-v2-25m | msmarco-v2-50m | msmarco-v2
 #   LIMIT=1000     seeded random sample of judged queries (0 = all queries)
-#   GEN_WORKERS=4  concurrent generator requests (= OLLAMA_NUM_PARALLEL)
+#   GEN_WORKERS=16 concurrent generator requests (= OLLAMA_NUM_PARALLEL); the 8B
+#                  generator needs ~5 GB + ~1 GB KV cache per slot at num_ctx 8192
 #   JUDGE_WORKERS=32  concurrent Ragas jobs against vLLM (4 with JUDGE_BACKEND=ollama)
 #   JUDGE_BACKEND=vllm | ollama (fallback: llama3:70b on Ollama, the old setup)
 #   CTX_METRICS=1  also context precision/recall (phase C); 0 = old behaviour
@@ -47,7 +48,7 @@ mkdir -p "${ROOT_DIR}/logs"
 
 : "${DATASET:?DATASET must be set (use run_me.sh)}"
 LIMIT="${LIMIT:-1000}"
-GEN_WORKERS="${GEN_WORKERS:-4}"
+GEN_WORKERS="${GEN_WORKERS:-16}"
 if [[ "$JUDGE_BACKEND" == vllm ]]; then
     JUDGE_WORKERS="${JUDGE_WORKERS:-32}"; EVAL_CHUNK="${EVAL_CHUNK:-200}"
 else
@@ -154,7 +155,7 @@ echo "Job ends at:    $( (( END_TIME > 0 )) && date -d "@$END_TIME" || echo unkn
 # pending job carries over to its resubmissions (JOB_TIME is fixed at submit time).
 lim=$(squeue -h -j "$SLURM_JOB_ID" -o %l 2>/dev/null | head -n 1 || true)
 if [[ "$lim" =~ ^([0-9]+-)?[0-9]{1,2}(:[0-9]{2}){1,2}$ ]]; then JOB_TIME="$lim"; fi
-# Never resubmit for less than MIN_RESUBMIT_TIME (default 6 h), so chains started
+# Never resubmit for less than MIN_RESUBMIT_TIME (default 2.5 h), so chains started
 # with a shorter limit move up to it on their next link.
 slurm_secs() {   # [D-]HH:MM:SS | MM:SS -> seconds
     local t="$1" d=0 h=0 m=0 s=0
@@ -163,7 +164,7 @@ slurm_secs() {   # [D-]HH:MM:SS | MM:SS -> seconds
     if (( ${#p[@]} == 3 )); then h=${p[0]}; m=${p[1]}; s=${p[2]}; else m=${p[0]}; s=${p[1]:-0}; fi
     echo $(( 10#$d*86400 + 10#$h*3600 + 10#$m*60 + 10#$s ))
 }
-MIN_RESUBMIT_TIME="${MIN_RESUBMIT_TIME:-0-06:00:00}"
+MIN_RESUBMIT_TIME="${MIN_RESUBMIT_TIME:-0-02:30:00}"
 if (( $(slurm_secs "$JOB_TIME") < $(slurm_secs "$MIN_RESUBMIT_TIME") )); then JOB_TIME="$MIN_RESUBMIT_TIME"; fi
 time_left() {
     if (( END_TIME > 0 )); then echo $(( END_TIME - $(date +%s) )); else echo 999999; fi
