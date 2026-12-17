@@ -89,7 +89,9 @@ VLLM_TRANSFORMERS_SPEC="transformers>=4.56,<5"
 vllm_transformers_ok() {
     "${VLLM_ENV}/bin/python" -c "import sys, transformers; sys.exit(int(transformers.__version__.split('.')[0]) >= 5)" 2>/dev/null
 }
-if [[ -x "${VLLM_ENV}/bin/python" ]] && "${VLLM_ENV}/bin/pip" show vllm 2>/dev/null | grep -qx "Version: ${VLLM_VERSION}" \
+# No grep -q here: it exits at the first match, pip then dies of SIGPIPE, and
+# with pipefail the check failed every time, so every setup reran pip install.
+if [[ -x "${VLLM_ENV}/bin/python" ]] && "${VLLM_ENV}/bin/pip" show vllm 2>/dev/null | grep -x "Version: ${VLLM_VERSION}" > /dev/null \
         && vllm_transformers_ok; then
     echo "vLLM ${VLLM_VERSION} env OK."
 else

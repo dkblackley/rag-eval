@@ -250,11 +250,21 @@ model_present() {   # locally a missing model is pulled
 # judge needs are registered. vLLM itself imports _moe_C inside
 # suppress(ImportError), so without this a broken kernel library only shows up
 # when the server starts, after hours of generation ("'_moe_C' object has no
-# attribute 'topk_softmax'"). No GPU needed (~10 s); run_setup.slurm repairs a
-# failure with glibc_compat.py.
+# attribute 'topk_softmax'"). ~10 s; run_setup.slurm repairs a failure with
+# glibc_compat.py. The kernels link libcuda.so.1, which only nodes with the
+# NVIDIA driver have (GPU nodes, and the hopper login node, but not the CPU
+# node the setup job runs on): without it this only checks that no vLLM
+# library needs a newer glibc than the node's, and the GPU jobs, which call
+# this again at start, do the full check.
 vllm_kernels_ok() {
-    env -u LD_PRELOAD LD_LIBRARY_PATH= "${VLLM_ENV}/bin/python" - <<'PY'
-import ctypes, glob, os
+    env -u LD_PRELOAD LD_LIBRARY_PATH= "${VLLM_ENV}/bin/python" - "${ROOT_DIR}/glibc_compat.py" <<'PY'
+import ctypes, glob, importlib.util, os, subprocess, sys
+try:
+    ctypes.CDLL("libcuda.so.1")
+except OSError:
+    vllm_dir = os.path.dirname(importlib.util.find_spec("vllm").origin)
+    print("No NVIDIA driver on this node: checking glibc requirements only.", file=sys.stderr)
+    sys.exit(subprocess.call([sys.executable, sys.argv[1], "--check", vllm_dir]))
 import torch
 import vllm._C, vllm._moe_C
 assert hasattr(torch.ops._moe_C, "topk_softmax"), "vLLM MoE kernels not registered"

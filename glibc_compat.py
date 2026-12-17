@@ -22,7 +22,9 @@ Patches in place, only files that need it; running it again is a no-op.
 A symbol the host's glibc does not have at all still fails at load time,
 so the caller must check that the libraries import afterwards.
 
-    python glibc_compat.py <file-or-dir> ...
+    python glibc_compat.py <file-or-dir> ...           # patch
+    python glibc_compat.py --check <file-or-dir> ...   # only report; exit 1
+                                                       # if anything needs it
 """
 import mmap
 import os
@@ -56,14 +58,16 @@ def cstr(buf, off):
     return bytes(buf[off:buf.find(b"\0", off)])
 
 
-def patch(path, host):
-    """Returns the patched 'symbol@version' names (empty if nothing to do)."""
+def patch(path, host, dry=False):
+    """Returns the patched 'symbol@version' names (empty if nothing to do).
+    dry=True changes nothing and returns what would be patched."""
     with open(path, "rb") as f:
         head = f.read(64)
     # 64-bit little-endian ELF only (all we have on x86_64).
     if head[:4] != b"\x7fELF" or head[4] != 2 or head[5] != 1:
         return []
-    with open(path, "r+b") as f, mmap.mmap(f.fileno(), 0) as m:
+    with open(path, "rb" if dry else "r+b") as f, \
+            mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ if dry else mmap.ACCESS_WRITE) as m:
         shoff, = struct.unpack_from("<Q", m, 0x28)
         shentsize, shnum = struct.unpack_from("<HH", m, 0x3A)
         shdrs = [SHDR.unpack_from(m, shoff + i * shentsize) for i in range(shnum)]
@@ -86,7 +90,8 @@ def patch(path, host):
                 if too_new(vname, host):
                     bad[other] = vname.decode()
                     if not flags & VER_FLG_WEAK:
-                        VERNAUX.pack_into(m, a, h, flags | VER_FLG_WEAK, other, name, anext)
+                        if not dry:
+                            VERNAUX.pack_into(m, a, h, flags | VER_FLG_WEAK, other, name, anext)
                         weakened.append(bad[other])
                 a += anext
             off += nxt
@@ -103,26 +108,34 @@ def patch(path, host):
             if (ver & 0x7FFF) in bad:
                 name, _, _, shndx, _, _ = SYM.unpack_from(m, ds[4] + i * SYM.size)
                 if shndx == 0:
-                    struct.pack_into("<H", m, vo, 1)
+                    if not dry:
+                        struct.pack_into("<H", m, vo, 1)
                     done.append(f"{cstr(m, dstr + name).decode()}@{bad[ver & 0x7FFF]}")
-        m.flush()
+        if not dry:
+            m.flush()
         return done or [f"(version only) {v}" for v in weakened]
 
 
 def main():
     host = host_glibc()
+    args = sys.argv[1:]
+    dry = "--check" in args
     files = []
-    for arg in sys.argv[1:]:
+    for arg in (a for a in args if a != "--check"):
         if os.path.isdir(arg):
             for root, _, names in os.walk(arg):
                 files += [os.path.join(root, n) for n in names if ".so" in n]
         else:
             files.append(arg)
+    found = False
     for path in sorted(files):
         if os.path.isfile(path) and not os.path.islink(path):
-            done = patch(path, host)
+            done = patch(path, host, dry)
             if done:
-                print(f"patched {path} for glibc {host[0]}.{host[1]}: {', '.join(done)}")
+                found = True
+                verb = "needs patching" if dry else "patched"
+                print(f"{verb} {path} for glibc {host[0]}.{host[1]}: {', '.join(done)}")
+    sys.exit(int(dry and found))
 
 
 if __name__ == "__main__":
