@@ -13,8 +13,9 @@
 # submits it first and makes every array depend on it):
 #   1. conda env exists and has the requirements (never wiped);
 #   2. Ollama has the generator (and the fallback llama3:70b judge);
-#   3. a separate conda env has vLLM, and the AWQ Llama-3-70B-Instruct judge
-#      weights (~40 GB, pinned revision) are downloaded;
+#   3. a separate conda env has vLLM, its compiled kernels load on hopper's
+#      glibc (patched with glibc_compat.py if not), and the Qwen3-30B-A3B judge
+#      weights (~61 GB, pinned revision) are downloaded;
 #   4. the HF embedding model used by answer_relevancy is cached, so the
 #      GPU tasks can run with HF_HUB_OFFLINE=1.
 # When everything is already there this takes a minute or two.
@@ -99,6 +100,22 @@ else
     echo "Installing vllm==${VLLM_VERSION} (${VLLM_TRANSFORMERS_SPEC}) into ${VLLM_ENV}..."
     "${VLLM_ENV}/bin/pip" install "vllm==${VLLM_VERSION}" "$VLLM_TRANSFORMERS_SPEC"
     vllm_transformers_ok || { echo "ERROR: vLLM env still has transformers>=5"; exit 1; }
+fi
+
+# The vllm 0.11.0 wheel's MoE kernels (_moe_C) need glibc 2.29 (log2@GLIBC_2.29)
+# and hopper is Rocky 8 with glibc 2.28, so the Qwen3-30B-A3B (MoE) judge died at
+# startup. glibc_compat.py relaxes that requirement in place (the old log2
+# computes the same values). A (re)install brings back the unpatched file, so
+# this runs on every setup and patches only when the kernels do not load.
+if vllm_kernels_ok > /dev/null 2>&1; then
+    echo "vLLM kernels load."
+else
+    echo "vLLM kernels do not load on this glibc; patching..."
+    vllm_pkg=$(env -u LD_PRELOAD LD_LIBRARY_PATH= "${VLLM_ENV}/bin/python" -c \
+        "import importlib.util, os; print(os.path.dirname(importlib.util.find_spec('vllm').origin))")
+    env -u LD_PRELOAD LD_LIBRARY_PATH= "${VLLM_ENV}/bin/python" "${ROOT_DIR}/glibc_compat.py" "$vllm_pkg"
+    vllm_kernels_ok || { echo "ERROR: vLLM kernels still do not load (see the error above)"; exit 1; }
+    echo "vLLM kernels load after patching."
 fi
 
 if [[ -f "${JUDGE_HF_PATH}/.complete_${JUDGE_HF_REVISION}" ]]; then

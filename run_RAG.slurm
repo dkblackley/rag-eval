@@ -79,6 +79,11 @@ dataset_paths "$DATASET"
 for f in "$CORPUS_FILE" "$QUERIES_FILE" "$QRELS_FILE"; do
     [[ -s "$f" ]] || { echo "ERROR: missing $f"; exit 1; }
 done
+# Fail now, not after hours of generation, if the vLLM judge cannot start.
+if [[ "$JUDGE_BACKEND" == vllm ]] && ! vllm_kernels_ok; then
+    echo "ERROR: vLLM kernels do not load (see above); run run_setup.slurm (./run_me.sh without SKIP_SETUP=1)"
+    exit 1
+fi
 REF_QRELS=$(ref_qrels_for "$DATASET")
 REF_CACHE="${CACHE_ROOT}/rag_refs/${DATASET}_refdocs.jsonl"
 

@@ -246,6 +246,23 @@ model_present() {   # locally a missing model is pulled
 }
 
 # --- vLLM judge server ----------------------------------------------------------
+# True when every compiled vLLM extension loads and the MoE kernels the Qwen3
+# judge needs are registered. vLLM itself imports _moe_C inside
+# suppress(ImportError), so without this a broken kernel library only shows up
+# when the server starts, after hours of generation ("'_moe_C' object has no
+# attribute 'topk_softmax'"). No GPU needed (~10 s); run_setup.slurm repairs a
+# failure with glibc_compat.py.
+vllm_kernels_ok() {
+    env -u LD_PRELOAD LD_LIBRARY_PATH= "${VLLM_ENV}/bin/python" - <<'PY'
+import ctypes, glob, os
+import torch
+import vllm._C, vllm._moe_C
+assert hasattr(torch.ops._moe_C, "topk_softmax"), "vLLM MoE kernels not registered"
+for f in glob.glob(os.path.join(os.path.dirname(vllm.__file__), "**", "*.so"), recursive=True):
+    ctypes.CDLL(f)
+PY
+}
+
 # Runs from its own env with a clean library path: the rag_eval NCCL preload
 # and Ollama's bundled CUDA libs must not leak into vLLM's torch.
 start_vllm() {   # start_vllm <logfile>; sets VLLM_PID, VLLM_PORT, JUDGE_BASE_URL
