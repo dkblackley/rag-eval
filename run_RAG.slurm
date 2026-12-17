@@ -260,6 +260,16 @@ for dir in "${FAITH_TODO[@]}"; do
     if [[ "$REGENERATE" == 1 ]]; then flags+=(--regenerate)
     elif [[ "$FORCE" == 1 ]]; then flags+=(--restart-eval); fi
     echo "===== $(date)  job ${SLURM_JOB_ID}  phase A  resubmit #${RESUBMIT_COUNT} =====" >> "${dir}/rag.out"
+    # New answers / a new eval CSV make the context P/R scores stale too. Drop
+    # them here: phase C's --restart only runs if this first link gets that
+    # far, and later links (REGENERATE=0) would see the old ctx_done marker
+    # and keep scores from the old answers.
+    if [[ "$REGENERATE" == 1 || "$FORCE" == 1 ]]; then
+        output_names "$dir" "$METHOD" "$K_VAL"
+        for f in "$ctx_csv" "$ctx_done_marker" "$ctx_all_done_marker"; do
+            if [[ -e "$f" ]]; then echo "Removing $f" >> "${dir}/rag.out"; rm -f "$f"; fi
+        done
+    fi
     SECONDS=0
     rc=0; run_rag "$dir" "${flags[@]}" || rc=$?
     echo "  [gen] rc=${rc} ${SECONDS}s  $(basename "$dir")"
